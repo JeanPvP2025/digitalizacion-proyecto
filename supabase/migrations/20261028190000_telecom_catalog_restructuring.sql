@@ -336,7 +336,7 @@ on conflict (id) do update set
   updated_at = now();
 
 insert into public.categories (id, slug, name, description, sort_order, parent_id, is_active)
-select '43d3c0cf-9a0d-4194-8e2c-2742beefbfb6'::uuid, 'servidores-edge-computacion', 'Servidores Edge y computación industrial', 'Equipos embebidos fanless para analítica en borde e inferencia de inteligencia artificial.', 52, c.id, true
+select '43d3c0cf-9a0d-4194-8e2c-2742beefbfb6'::uuid, 'servidores-edge-computacion', 'Servidores Edge y computación industrial', 'Equipos embebidos fanless para analítica en borde y telemetría industrial.', 52, c.id, true
 from public.categories c
 where c.id = '3e380976-47d1-4b9b-89c7-1145f4b9765b'::uuid
 on conflict (id) do update set
@@ -5047,14 +5047,14 @@ begin
     value = excluded.value,
     sort_order = excluded.sort_order;
 
-  -- Product: NDR-TEL-DIG-043 (Servidor Edge Fanless Industrial Advantech ARK-1220L para Inferencia IA)
+  -- Product: NDR-TEL-DIG-043 (Servidor Edge Fanless Industrial Advantech ARK-1220L para Edge Computing)
   insert into public.products (
     id, slug, sku, name, brand, summary, description, image_url, image_alt, badge,
     rating_average, rating_count, is_featured, is_published, published_at
   ) values (
-    'tel-dig-043', 'servidor-edge-fanless-industrial-advantech-ark-1220l', 'NDR-TEL-DIG-043', 'Servidor Edge Fanless Industrial Advantech ARK-1220L para Inferencia IA', 'Advantech',
+    'tel-dig-043', 'servidor-edge-fanless-industrial-advantech-ark-1220l', 'NDR-TEL-DIG-043', 'Servidor Edge Fanless Industrial Advantech ARK-1220L para Edge Computing', 'Advantech',
     'Advantech · modelo ARK-1220L-S6A1E. Nodo de computación en borde para visión artificial, gemelos digitales y procesamiento local de datos.', 'Advantech · modelo ARK-1220L-S6A1E. Nodo de computación en borde para visión artificial, gemelos digitales y procesamiento local de datos.',
-    '/images/products/tel-dig-043.jpg', 'Fotografía comercial: Servidor Edge Fanless Industrial Advantech ARK-1220L para Inferencia IA (Advantech ARK-1220L-S6A1E)', null,
+    '/images/products/tel-dig-043.jpg', 'Fotografía comercial: Servidor Edge Fanless Industrial Advantech ARK-1220L para Edge Computing (Advantech ARK-1220L-S6A1E)', null,
     4.9, 11, false, true, now()
   )
   on conflict (id) do update set

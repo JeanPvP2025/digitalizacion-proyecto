@@ -220,7 +220,7 @@
           "id": "43d3c0cf-9a0d-4194-8e2c-2742beefbfb6",
           "slug": "servidores-edge-computacion",
           "name": "Servidores Edge y computación industrial",
-          "description": "Equipos embebidos fanless para analítica en borde e inferencia de inteligencia artificial.",
+          "description": "Equipos embebidos fanless para analítica en borde y telemetría industrial.",
           "sortOrder": 52,
           "parentId": "3e380976-47d1-4b9b-89c7-1145f4b9765b"
         },
@@ -2230,7 +2230,7 @@
       "id": "tel-dig-043",
       "slug": "servidor-edge-fanless-industrial-advantech-ark-1220l",
       "sku": "NDR-TEL-DIG-043",
-      "name": "Servidor Edge Fanless Industrial Advantech ARK-1220L para Inferencia IA",
+      "name": "Servidor Edge Fanless Industrial Advantech ARK-1220L para Edge Computing",
       "category": "Digitalización aplicada a los sectores productivos",
       "categoryIds": [
         "3e380976-47d1-4b9b-89c7-1145f4b9765b",
@@ -2243,7 +2243,7 @@
       "rating": 4.9,
       "reviewCount": 11,
       "image": "/images/products/tel-dig-043.jpg",
-      "imageAlt": "Fotografía comercial: Servidor Edge Fanless Industrial Advantech ARK-1220L para Inferencia IA (Advantech ARK-1220L-S6A1E)",
+      "imageAlt": "Fotografía comercial: Servidor Edge Fanless Industrial Advantech ARK-1220L para Edge Computing (Advantech ARK-1220L-S6A1E)",
       "summary": "Advantech · modelo ARK-1220L-S6A1E. Nodo de computación en borde para visión artificial, gemelos digitales y procesamiento local de datos.",
       "specifications": [
         {

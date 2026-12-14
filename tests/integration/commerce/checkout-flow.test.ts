@@ -143,6 +143,10 @@ function makeConnectedClients(options: {
       throw new Error(`Unexpected table ${table}`);
     },
     rpc: async (name: string, args: Record<string, unknown>) => {
+      if (name === "get_or_create_my_cart") {
+        cartCreateCount += 1;
+        return { data: cartId, error: null };
+      }
       if (name === "find_checkout_order") {
         if (!orderExists) return { data: [], error: null };
         const initial = placeOrderArgs[0];

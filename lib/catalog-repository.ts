@@ -2,7 +2,7 @@ import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { demoProducts } from "@/lib/catalog";
-import telecomData from "@/lib/catalog-data/telecom-products.json";
+import telecomData from "@/lib/catalog-data/telecom-products.json" with { type: "json" };
 import { getServerDataMode } from "@/lib/server/data-mode";
 import { getSupabaseCredentials } from "@/lib/supabase/config";
 import { CATALOG_READ_ERROR, catalogDataFromSupabase, type CatalogData, type CatalogRows, type CatalogCategory } from "@/lib/catalog-mapping";

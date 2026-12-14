@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
-import { ArrowRight, Box, Heart, LifeBuoy, LogOut, Settings2, UserRound } from "lucide-react";
+import { ArrowRight, Box, FileText, Heart, LifeBuoy, LogOut, Settings2, UserRound } from "lucide-react";
 import { getDemoOrderRecords } from "@/lib/server/demo-orders";
 import { DEMO_SESSION_COOKIE, verifyDemoSession } from "@/lib/server/demo-session";
 import {
@@ -131,6 +131,7 @@ async function AccountContent({ searchParams }: { searchParams: SearchParams }) 
           <Link className={view === "pedidos" ? "active" : ""} href="/mi-cuenta?vista=pedidos"><Box size={14} /> Pedidos</Link>
           <Link href="/favoritos"><Heart size={14} /> Favoritos</Link>
           <Link href="/configurador"><Settings2 size={14} /> PC Builder</Link>
+          <Link href="/mi-cuenta/archivos"><FileText size={14} /> Archivos</Link>
           <Link href="/soporte"><LifeBuoy size={14} /> Soporte</Link>
           {!isDemo && <form action="/auth/signout" method="post"><button type="submit"><LogOut size={14} /> Cerrar sesión</button></form>}
         </nav>

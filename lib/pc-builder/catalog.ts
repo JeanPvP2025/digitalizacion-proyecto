@@ -32,33 +32,25 @@ async function readPcBuilderCatalog(): Promise<PcBuilderCatalog> {
     if (variants.length === 0) return { source: "supabase", components: [], omittedVariants: 0 };
 
     const productIds = [...new Set(variants.map(({ product_id }) => product_id))];
-    const variantIds = variants.map(({ id }) => id);
 
-    // 2. Query matching products and live inventory in parallel
-    const [productsResult, inventoryResult] = await Promise.all([
+    // 2. Query matching products and public aggregate availability in parallel.
+    // The browser-facing key must never read warehouse inventory rows directly.
+    const [productsResult, availabilityResult] = await Promise.all([
       client.from("products")
         .select("id,slug,name,brand,summary,image_url,image_alt,is_published")
         .in("id", productIds)
         .order("name"),
-      client.from("inventory")
-        .select("variant_id,on_hand,reserved")
-        .in("variant_id", variantIds),
+      client.rpc("get_public_catalog_availability"),
     ]);
 
     if (productsResult.error) throw productsResult.error;
+    if (availabilityResult.error) throw availabilityResult.error;
 
-    const inventory = (inventoryResult.data ?? []) as Array<{ variant_id: string; on_hand: number; reserved: number }>;
-    const stockByVariantId = new Map<string, number>();
-    for (const item of inventory) {
-      const current = stockByVariantId.get(item.variant_id) ?? 0;
-      stockByVariantId.set(item.variant_id, current + Math.max(0, (item.on_hand ?? 0) - (item.reserved ?? 0)));
-    }
+    const availability = (availabilityResult.data ?? []) as Array<{ variant_id: string; available_quantity: number }>;
+    const stockByVariantId = new Map(availability.map(({ variant_id, available_quantity }) => [variant_id, Math.max(0, available_quantity)]));
 
     const variantsWithStock: PcBuilderVariantRow[] = variants.map((variant) => {
-      const liveStock = stockByVariantId.get(variant.id);
-      return liveStock !== undefined
-        ? { ...variant, stock: liveStock }
-        : variant;
+      return { ...variant, stock: stockByVariantId.get(variant.id) ?? 0 };
     });
 
     const products = (productsResult.data ?? []) as PcBuilderCatalogRows["products"];

@@ -1,18 +1,31 @@
 # Checkout conectado: E2E local
 
-Esta suite recorre un Chromium real, GoTrue, las cookies de sesión SSR, `POST /api/checkout`, PostgREST y los RPC de checkout/pago contra el proyecto Supabase local. No usa mocks ni el modo demo de archivos.
+Esta suite recorre Chromium, GoTrue, cookies SSR, el endpoint de checkout,
+PostgREST y las RPC de pedido/pago contra Supabase local. No usa mocks ni el
+modo demo de archivos.
 
-## Ejecución
+## Aislamiento obligatorio
 
-Requisitos: Docker Desktop en marcha, dependencias del repositorio instaladas y Supabase local iniciado/migrado. Desde PowerShell, en la raíz del repositorio:
+La suite crea cuentas y catálogo ficticios y su limpieza elimina datos de prueba.
+No ejecutar desde el checkout normal, contra el contenedor compartido
+supabase_db_nodria-commerce ni contra un proyecto alojado.
+
+Prepara una copia desechable del repositorio dentro de %TEMP%, cambia solamente
+en esa copia el project_id de supabase/config.toml por un valor único con formato
+nodria-qa- seguido de ocho caracteres hexadecimales, e inicia/migra Supabase
+desde esa copia. El runner valida la ruta, el project_id y la URL loopback antes
+de continuar. Las funciones SQL también derivan el contenedor desde el project_id.
+La instrucción antigua que ejecutaba db reset sobre nodria-commerce queda retirada.
+
+Con Docker y dependencias disponibles, ejecuta desde la raíz de la copia aislada:
 
 ```powershell
-pnpm dlx supabase@latest start
-pnpm dlx supabase@latest db reset --local --yes
 ./tests/e2e/checkout-connected/run.ps1
 ```
 
-El runner obtiene valores desde `supabase status --output env` sin imprimirlos ni guardarlos. Rechaza destinos que no sean loopback en el puerto local configurado `56201`. La publishable key llega al cliente; las claves `SECRET_KEY`/`SERVICE_ROLE_KEY` se usan únicamente por Next.js en servidor y por helpers Node de setup/inspección/cleanup. No se inyectan en el contexto Chromium.
+El runner obtiene valores de status en memoria, los restaura al terminar y no
+imprime ni persiste claves. La publishable key llega al cliente; las claves
+SECRET_KEY/SERVICE_ROLE_KEY solo se usan en servidor y helpers Node.
 
 El setup crea usuarios ficticios confirmados por Admin Auth, productos/variantes publicados con stock propio y un almacén existente. Al terminar, elimina pedidos y sus hijos, carritos, usuarios, catálogo y entradas de auditoría de la suite. El esquema protege las reservas contra borrado; por eso el cleanup ejecuta el SQL local como `postgres`, desactiva los triggers de usuario en una transacción mientras borra exclusivamente IDs de fixtures y los vuelve a activar antes del commit. Si falla, PostgreSQL revierte tanto el borrado como la desactivación. Las credenciales fake y resultados Playwright viven bajo `.data/`, ignorado por Git.
 

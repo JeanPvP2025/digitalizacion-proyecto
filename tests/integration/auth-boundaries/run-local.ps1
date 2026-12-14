@@ -14,13 +14,42 @@ $script:CreatedUsers = [System.Collections.Generic.List[object]]::new()
 $script:QuoteFixtureEmails = [System.Collections.Generic.List[string]]::new()
 $script:TicketNumber = ""
 $script:OrderNumber = ""
-$script:DbContainer = "supabase_db_nodria-commerce"
+$script:DbContainer = ""
 
 function Write-Probe([string]$Name, [int]$Status, [bool]$Passed, [string]$Boundary) {
   $script:ProbeCount++
   if (-not $Passed) { $script:FailureCount++ }
   $result = if ($Passed) { "PASS" } else { "FAIL" }
   Write-Host ("[{0}] HTTP {1} {2} — {3}" -f $result, $Status, $Name, $Boundary)
+}
+
+function Resolve-IsolatedDbContainer([string]$Root) {
+  $tempPath = [Environment]::GetEnvironmentVariable("TEMP")
+  if ([string]::IsNullOrWhiteSpace($tempPath)) {
+    throw "TEMP is unavailable; refusing to run fixture mutations without an isolated sandbox."
+  }
+
+  $separator = [System.IO.Path]::DirectorySeparatorChar
+  $tempRoot = [System.IO.Path]::GetFullPath($tempPath).TrimEnd([char[]]@('\', '/'))
+  $rootPath = [System.IO.Path]::GetFullPath($Root).TrimEnd([char[]]@('\', '/'))
+  if (-not $rootPath.StartsWith($tempRoot + $separator, [System.StringComparison]::OrdinalIgnoreCase)) {
+    throw "Refusing fixture mutations outside TEMP. Copy the project to a disposable directory under '$tempRoot'."
+  }
+
+  $configPath = Join-Path $rootPath "supabase/config.toml"
+  if (-not (Test-Path -LiteralPath $configPath -PathType Leaf)) {
+    throw "Supabase config is missing from the isolated project copy."
+  }
+  $configText = [System.IO.File]::ReadAllText($configPath)
+  $projectIdMatch = [System.Text.RegularExpressions.Regex]::Match(
+    $configText,
+    '(?m)^\s*project_id\s*=\s*"(?<id>[a-z0-9-]+)"\s*(?:#.*)?$'
+  )
+  if (-not $projectIdMatch.Success -or $projectIdMatch.Groups['id'].Value -notmatch '^nodria-qa-[0-9a-f]{8}$') {
+    throw "Refusing fixture mutations unless supabase/config.toml uses project_id = nodria-qa-<8-hex-id>."
+  }
+
+  return "supabase_db_$($projectIdMatch.Groups['id'].Value)"
 }
 
 function Invoke-Http([string]$Method, [string]$Uri, [hashtable]$Headers, [object]$Body = $null) {
@@ -227,13 +256,34 @@ function Invoke-QuoteRouteBoundary([string]$SupabaseUrl, [string]$PublishableKey
       Write-Probe "app quote route with unreachable Supabase + DEMO_MODE=true" $response.Status $passed "connected persistence failure returns an error and does not fall back to local demo files"
     }
   } finally {
-    if ($null -ne $server -and -not $server.HasExited) {
-      & taskkill.exe /PID $server.Id /T /F 2>$null | Out-Null
-    }
+    Stop-VerifiedQuoteServer $server $node $nextCli
     foreach ($name in $prior.Keys) {
       [Environment]::SetEnvironmentVariable($name, $prior[$name], "Process")
     }
     Remove-Item -LiteralPath $logPath, $errorPath -Force -ErrorAction SilentlyContinue
+  }
+}
+
+function Stop-VerifiedQuoteServer($Server, [string]$NodeExecutable, [string]$NextCliPath) {
+  if ($null -eq $Server -or $Server.HasExited) { return }
+  $process = Get-CimInstance Win32_Process -Filter "ProcessId = $($Server.Id)" -ErrorAction SilentlyContinue
+  if (-not $process) { return }
+  $actualExecutable = [System.IO.Path]::GetFullPath([string]$process.ExecutablePath)
+  $expectedExecutable = [System.IO.Path]::GetFullPath($NodeExecutable)
+  $normalizedCommandLine = ([string]$process.CommandLine).Replace('/', '\')
+  $expectedNextCli = [System.IO.Path]::GetFullPath($NextCliPath)
+  if (-not $actualExecutable.Equals($expectedExecutable, [System.StringComparison]::OrdinalIgnoreCase) -or
+      -not $normalizedCommandLine.Contains($expectedNextCli)) {
+    throw "Quote-route probe PID $($Server.Id) no longer matches its recorded Node/Next command. It was left running."
+  }
+  $actualProcess = Get-Process -Id $Server.Id -ErrorAction Stop
+  if ([Math]::Abs(($actualProcess.StartTime.ToUniversalTime() - $Server.StartTime.ToUniversalTime()).TotalSeconds) -gt 5) {
+    throw "Quote-route probe PID $($Server.Id) was reused. The unrelated process was left running."
+  }
+  Stop-Process -Id $Server.Id -ErrorAction Stop
+  Wait-Process -Id $Server.Id -Timeout 15 -ErrorAction SilentlyContinue
+  if (Get-Process -Id $Server.Id -ErrorAction SilentlyContinue) {
+    throw "Quote-route probe Node process $($Server.Id) did not stop; no other process was terminated."
   }
 }
 
@@ -291,13 +341,14 @@ $serviceRoleKey = ""
 
 try {
   Push-Location $ProjectRoot
+  $script:DbContainer = Resolve-IsolatedDbContainer $ProjectRoot
   if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw "Docker CLI is unavailable; local Supabase cannot be probed." }
   $container = & docker inspect --format '{{.State.Status}}' $script:DbContainer 2>$null
   if ($LASTEXITCODE -ne 0 -or $container -ne "running") { throw "Local PostgreSQL container '$script:DbContainer' is not running. Start this project's Supabase stack and retry." }
 
   # Capture local credentials in memory only. Never print CLI status output or keys.
-  $statusOutput = & pnpm dlx supabase@latest status --workdir $ProjectRoot --output json 2>$null
-  if ($LASTEXITCODE -ne 0) { throw "Supabase CLI could not read local stack status; run 'pnpm dlx supabase@latest start' first." }
+  $statusOutput = & pnpm exec supabase status --workdir $ProjectRoot --output json 2>$null
+  if ($LASTEXITCODE -ne 0) { throw "Supabase CLI could not read local stack status; run 'pnpm exec supabase start' first." }
   $status = ($statusOutput -join "`n") | ConvertFrom-Json
   $script:ApiUrl = [string]$status.API_URL
   $script:PublishableKey = [string]$status.PUBLISHABLE_KEY

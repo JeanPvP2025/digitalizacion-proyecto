@@ -1,0 +1,49 @@
+.workspace { display: grid; gap: 18px; }
+.uploadPanel, .filesPanel { min-width: 0; padding: 21px; background: #fffefa; border: 1px solid #e1e7de; }
+.panelHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.panelHeading h2 { display: flex; align-items: center; gap: 9px; margin: 4px 0 0; color: var(--ink); font: 500 23px var(--font-display); }
+.panelHeading h2 span { display: inline-grid; min-width: 22px; height: 22px; padding: 0 5px; place-items: center; color: var(--forest); background: #edf2e8; font: 600 10px var(--font-mono); }
+.eyebrow { margin: 0; color: #788478; font: 600 8px var(--font-mono); letter-spacing: .12em; }
+.uploadIcon, .fileIcon { display: grid; flex: 0 0 auto; place-items: center; color: var(--forest); background: #eff3ea; }
+.uploadIcon { width: 38px; height: 38px; }
+.helpText { margin: 13px 0 17px; color: #667267; font-size: 12px; line-height: 1.6; }
+.uploadForm { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px 13px; }
+.fileLabel { grid-column: 1 / -1; color: #48564b; font-size: 11px; font-weight: 650; }
+.uploadForm input { min-width: 0; max-width: 100%; color: #536157; font-size: 11px; }
+.uploadForm input::file-selector-button { min-height: 39px; margin-right: 10px; padding: 0 12px; color: var(--forest); background: #f3f5ef; border: 1px solid #d8e0d5; cursor: pointer; font: inherit; }
+.uploadForm button { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 7px; padding: 0 14px; color: white; background: var(--forest); border: 1px solid var(--forest); cursor: pointer; font-size: 11px; font-weight: 650; }
+.uploadForm button:disabled, .fileActions button:disabled { cursor: wait; opacity: .65; }
+.error, .status { margin: 13px 0 0; padding: 10px 12px; font-size: 11px; line-height: 1.5; }
+.error { color: #8d3932; background: #fff2ef; border: 1px solid #f0d7d2; }
+.status { color: #315a3b; background: #f0f6ed; border: 1px solid #dbe8d6; }
+.empty { display: flex; min-height: 112px; flex-direction: column; align-items: center; justify-content: center; gap: 8px; margin: 18px 0 0; color: #788478; text-align: center; font-size: 11px; }
+.empty strong { color: #3b4c40; font: 500 17px var(--font-display); }
+.empty span { max-width: 360px; line-height: 1.5; }
+.fileList { padding: 0; margin: 15px 0 0; list-style: none; }
+.fileRow { display: flex; min-width: 0; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid #e8ece5; }
+.fileIcon { width: 36px; height: 36px; }
+.fileDetails { display: grid; min-width: 0; flex: 1; gap: 5px; }
+.fileDetails strong { overflow: hidden; color: #35463a; font-size: 11px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.fileDetails span { color: #7a857b; font-size: 9px; }
+.fileDetails i { padding: 0 4px; font-style: normal; }
+.fileActions { display: flex; flex: 0 0 auto; gap: 5px; }
+.fileActions a, .fileActions button { display: inline-grid; width: 34px; height: 34px; place-items: center; color: #46584b; background: #f6f7f3; border: 1px solid #e2e7df; cursor: pointer; }
+.fileActions a:hover, .fileActions button:hover:not(:disabled) { color: white; background: var(--forest); border-color: var(--forest); }
+.privacyNote { margin: 0; color: #79847a; font-size: 10px; line-height: 1.55; }
+.spinner { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (max-width: 600px) {
+  .uploadPanel, .filesPanel { padding: 16px; }
+  .panelHeading h2 { font-size: 20px; }
+  .uploadForm { grid-template-columns: 1fr; }
+  .fileLabel { grid-column: auto; }
+  .uploadForm button { justify-self: start; }
+  .fileRow { flex-wrap: wrap; gap: 9px; }
+  .fileDetails { flex-basis: calc(100% - 58px); }
+  .fileActions { margin-left: 45px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}

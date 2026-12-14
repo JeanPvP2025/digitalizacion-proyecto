@@ -64,22 +64,22 @@ select lives_ok($$insert into pg_temp.crm_b2b_test_state (quote_id)
   select public.create_business_quote(
     '00000000-0000-4000-8000-00000000f001',
     'Renovación de equipos para el equipo técnico.',
-    jsonb_build_array(jsonb_build_object('variant_id', (select id from public.product_variants where sku = 'NOD-FS-02'), 'quantity', 2))
+    jsonb_build_array(jsonb_build_object('variant_id', (select id from public.product_variants where sku = 'NDR-TEL-DIG-041'), 'quantity', 2))
   )$$, 'An organization buyer can submit a product quote request');
 update pg_temp.crm_b2b_test_state s set quote_item_id = qi.id
 from public.quote_items qi where qi.quote_id = s.quote_id;
 select is((select status::text from public.quotes where id = (select quote_id from pg_temp.crm_b2b_test_state)), 'requested', 'New business quote starts in requested state');
 select is((select currency from public.quotes where id = (select quote_id from pg_temp.crm_b2b_test_state)), 'EUR', 'Quote currency is copied from the requested catalog product');
-select is((select product_name from public.quote_items where quote_id = (select quote_id from pg_temp.crm_b2b_test_state)), (select p.name from public.products p join public.product_variants v on v.product_id = p.id where v.sku = 'NOD-FS-02'), 'Quote stores the product name snapshot');
-select is((select product_sku from public.quote_items where quote_id = (select quote_id from pg_temp.crm_b2b_test_state)), 'NOD-FS-02', 'Quote stores the variant SKU snapshot');
-select is((select requested_unit_price from public.quote_items where quote_id = (select quote_id from pg_temp.crm_b2b_test_state)), (select current_price from public.product_variants where sku = 'NOD-FS-02'), 'Quote stores the catalog price snapshot');
+select is((select product_name from public.quote_items where quote_id = (select quote_id from pg_temp.crm_b2b_test_state)), (select p.name from public.products p join public.product_variants v on v.product_id = p.id where v.sku = 'NDR-TEL-DIG-041'), 'Quote stores the product name snapshot');
+select is((select product_sku from public.quote_items where quote_id = (select quote_id from pg_temp.crm_b2b_test_state)), 'NDR-TEL-DIG-041', 'Quote stores the variant SKU snapshot');
+select is((select requested_unit_price from public.quote_items where quote_id = (select quote_id from pg_temp.crm_b2b_test_state)), (select current_price from public.product_variants where sku = 'NDR-TEL-DIG-041'), 'Quote stores the catalog price snapshot');
 select is((select currency from public.quote_items where quote_id = (select quote_id from pg_temp.crm_b2b_test_state)), 'EUR', 'Quote line currency matches the header');
 select is((select grand_total from public.quotes where id = (select quote_id from pg_temp.crm_b2b_test_state)), (select sum(line_total) from public.quote_items where quote_id = (select quote_id from pg_temp.crm_b2b_test_state)), 'Requested quote totals reconcile with immutable line snapshots');
 select is((select count(*)::int from public.crm_activities where quote_id = (select quote_id from pg_temp.crm_b2b_test_state) and event_key = 'quote_requested'), 1, 'Quote creation is written to CRM activity history');
-select throws_ok($$select public.create_business_quote('00000000-0000-4000-8000-00000000f002', '', jsonb_build_array(jsonb_build_object('variant_id', (select id from public.product_variants where sku = 'NOD-FS-02'), 'quantity', 1)))$$, '42501', null, 'A member from another tenant cannot create a quote for this organization');
+select throws_ok($$select public.create_business_quote('00000000-0000-4000-8000-00000000f002', '', jsonb_build_array(jsonb_build_object('variant_id', (select id from public.product_variants where sku = 'NDR-TEL-DIG-041'), 'quantity', 1)))$$, '42501', null, 'A member from another tenant cannot create a quote for this organization');
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-00000000e004', true);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000e004","role":"authenticated"}', true);
-select throws_ok($$select public.create_business_quote('00000000-0000-4000-8000-00000000f001', '', jsonb_build_array(jsonb_build_object('variant_id', (select id from public.product_variants where sku = 'NOD-FS-02'), 'quantity', 1)))$$, '42501', null, 'A viewer cannot request quotes');
+select throws_ok($$select public.create_business_quote('00000000-0000-4000-8000-00000000f001', '', jsonb_build_array(jsonb_build_object('variant_id', (select id from public.product_variants where sku = 'NDR-TEL-DIG-041'), 'quantity', 1)))$$, '42501', null, 'A viewer cannot request quotes');
 select set_config('request.jwt.claim.sub', '00000000-0000-4000-8000-00000000e003', true);
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-4000-8000-00000000e003","role":"authenticated"}', true);
 select throws_ok($$update public.organization_memberships set role = 'owner' where organization_id = '00000000-0000-4000-8000-00000000f001' and user_id = '00000000-0000-4000-8000-00000000e003'$$, '42501', null, 'A buyer cannot promote themselves through table access');
@@ -141,7 +141,7 @@ select lives_ok($$update pg_temp.crm_b2b_test_state set conversion_id = public.c
 select is((select count(*)::int from public.business_quote_conversions where quote_id = (select quote_id from pg_temp.crm_b2b_test_state)), 1, 'Accepted quote has exactly one conversion record');
 select is(public.convert_accepted_business_quote((select quote_id from pg_temp.crm_b2b_test_state)), (select conversion_id from pg_temp.crm_b2b_test_state), 'Retry returns the same conversion id');
 select is((select organization_snapshot ->> 'legal_name' from public.business_quote_conversions where id = (select conversion_id from pg_temp.crm_b2b_test_state)), 'CRM Organización A SL', 'Conversion keeps an organization snapshot');
-select is((select quote_snapshot -> 'items' -> 0 ->> 'sku' from public.business_quote_conversions where id = (select conversion_id from pg_temp.crm_b2b_test_state)), 'NOD-FS-02', 'Conversion keeps the accepted item SKU snapshot');
+select is((select quote_snapshot -> 'items' -> 0 ->> 'sku' from public.business_quote_conversions where id = (select conversion_id from pg_temp.crm_b2b_test_state)), 'NDR-TEL-DIG-041', 'Conversion keeps the accepted item SKU snapshot');
 select is((select (quote_snapshot -> 'items' -> 0 ->> 'unit_price')::numeric from public.business_quote_conversions where id = (select conversion_id from pg_temp.crm_b2b_test_state)), 108.25::numeric, 'Conversion keeps the accepted offered price snapshot');
 select is((select count(*)::int from public.crm_activities where quote_id = (select quote_id from pg_temp.crm_b2b_test_state) and event_key = 'quote_conversion_recorded'), 1, 'Conversion writes a single organization-visible CRM event');
 
@@ -166,7 +166,7 @@ select ok((select delivery_terms_snapshot like '%excluido del total%' from publi
 select is((select count(*)::int from public.payment_transactions where order_id = (select order_id from pg_temp.crm_b2b_test_state) and status = 'pending' and amount = 216.50 and currency = 'EUR'), 1, 'Order has one pending payment record matching its accepted total');
 reset role;
 select is((select coalesce(sum(ir.quantity), 0)::int from public.inventory_reservations ir join public.order_items oi on oi.id = ir.order_item_id where oi.order_id = (select order_id from pg_temp.crm_b2b_test_state) and ir.released_at is null and ir.fulfilled_at is null), 2, 'Order reserves the quoted quantity atomically');
-select is((select coalesce(sum(i.reserved), 0)::int from public.inventory i join public.product_variants v on v.id = i.variant_id where v.sku = 'NOD-FS-02'), 2, 'The inventory reserved counter matches the business order reservation');
+select is((select coalesce(sum(i.reserved), 0)::int from public.inventory i join public.product_variants v on v.id = i.variant_id where v.sku = 'NDR-TEL-DIG-041'), 2, 'The inventory reserved counter matches the business order reservation');
 set local role authenticated;
 select is((select conversion_id from public.business_quote_orders where order_id = (select order_id from pg_temp.crm_b2b_test_state)), (select conversion_id from pg_temp.crm_b2b_test_state), 'Formal order links to the existing audit conversion');
 select is((select count(*)::int from public.crm_activities where quote_id = (select quote_id from pg_temp.crm_b2b_test_state) and event_key = 'business_order_created' and visibility = 'organization'), 1, 'Order creation adds one organization-visible CRM activity');

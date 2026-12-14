@@ -16,6 +16,7 @@ type ChatbotProductCardProps = {
 export function ChatbotProductCard({ item }: ChatbotProductCardProps) {
   const { product, reason } = item;
   const [added, setAdded] = useState(false);
+  const [addFailed, setAddFailed] = useState(false);
   const [imgError, setImgError] = useState(false);
 
   const handleAddToCart = () => {
@@ -37,9 +38,14 @@ export function ChatbotProductCard({ item }: ChatbotProductCardProps) {
       specifications: product.keySpecs ?? [],
     };
 
-    addToCart(fullProduct, 1);
-    setAdded(true);
-    setTimeout(() => setAdded(false), 2500);
+    setAddFailed(false);
+    void addToCart(fullProduct, 1).then(() => {
+      setAdded(true);
+      setTimeout(() => setAdded(false), 2500);
+    }).catch(() => {
+      setAddFailed(true);
+      setTimeout(() => setAddFailed(false), 2500);
+    });
   };
 
   return (
@@ -92,9 +98,11 @@ export function ChatbotProductCard({ item }: ChatbotProductCardProps) {
             onClick={handleAddToCart}
             className={`${styles.addToCartBtn} ${added ? styles.addToCartBtnSuccess : ""}`}
             disabled={product.stock <= 0}
-            aria-label={added ? "¡Añadido!" : `Añadir ${product.name} al carrito`}
+            aria-label={addFailed ? "No se pudo guardar el artículo" : added ? "¡Añadido!" : `Añadir ${product.name} al carrito`}
           >
-            {added ? (
+            {addFailed ? (
+              <><ShoppingCart size={14} className={styles.btnIcon} /><span>Error al guardar</span></>
+            ) : added ? (
               <>
                 <Check size={14} className={styles.btnIcon} />
                 <span>¡Añadido!</span>

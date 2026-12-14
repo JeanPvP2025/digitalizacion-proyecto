@@ -63,8 +63,8 @@ declare
   v_result jsonb;
   v_lines jsonb;
 begin
-  select id into strict v_variant_id from public.product_variants where sku = 'NOD-ARC-2T';
-  select id into strict v_warehouse_id from public.warehouses where code = 'MAD-CENTRAL';
+  select id into strict v_variant_id from public.product_variants where sku = 'NDR-TEL-DIG-041';
+  select id into strict v_warehouse_id from public.warehouses where code = 'NODRIA-DEMO';
   select on_hand, reserved into strict v_before_on_hand, v_before_reserved
     from public.inventory where variant_id = v_variant_id and warehouse_id = v_warehouse_id;
 

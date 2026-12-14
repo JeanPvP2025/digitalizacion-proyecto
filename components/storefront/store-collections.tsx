@@ -7,25 +7,13 @@ import { useEffect, useState } from "react";
 import { ConnectedProductCard } from "@/components/storefront/connected-product-card";
 import { ProductCard } from "@/components/storefront/product-card";
 import { COMPARE_KEY, FAVORITES_KEY } from "@/components/storefront/store-interactions";
+import { getStorePreferencesMode, mutateStorePreferences, readStorePreferences, refreshStorePreferences } from "@/lib/storefront/store-preferences";
 import { formatPrice, type Product } from "@/lib/catalog";
 import type { CatalogData } from "@/lib/catalog-mapping";
 
 function safeIds(key: string): string[] {
-  try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(key) ?? "[]");
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveIds(key: string, ids: string[]) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(ids));
-    return true;
-  } catch {
-    return false;
-  }
+  const state = readStorePreferences();
+  return key === FAVORITES_KEY ? state.favorites : state.compareProductIds;
 }
 
 function CollectionUnavailable({ title, message }: { title: string; message: string }) {
@@ -50,21 +38,27 @@ function FavoritesContents({ productsFromCatalog, source }: { productsFromCatalo
   const [products, setProducts] = useState<Product[]>([]);
   const [ready, setReady] = useState(false);
   const [announcement, setAnnouncement] = useState("Cargando tus favoritos.");
+  const [storageMode, setStorageMode] = useState(getStorePreferencesMode());
 
   useEffect(() => {
     const sync = () => {
       const favoriteIds = new Set(safeIds(FAVORITES_KEY));
       const nextProducts = productsFromCatalog.filter((item) => favoriteIds.has(item.id));
+      setStorageMode(getStorePreferencesMode());
       setProducts(nextProducts);
       setReady(true);
       setAnnouncement(`Tus favoritos se han cargado. ${nextProducts.length} ${nextProducts.length === 1 ? "producto" : "productos"}.`);
     };
+    const failed = () => setAnnouncement("No se pudieron sincronizar tus favoritos. Comprueba la conexión e inténtalo de nuevo.");
     sync();
     window.addEventListener("nodria:favorites", sync);
     window.addEventListener("storage", sync);
+    window.addEventListener("nodria:store-preferences-error", failed);
+    void refreshStorePreferences().catch(() => undefined);
     return () => {
       window.removeEventListener("nodria:favorites", sync);
       window.removeEventListener("storage", sync);
+      window.removeEventListener("nodria:store-preferences-error", failed);
     };
   }, [productsFromCatalog]);
 
@@ -72,7 +66,7 @@ function FavoritesContents({ productsFromCatalog, source }: { productsFromCatalo
     <main className="page-wrap">
       <p className="eyebrow">TU ESPACIO · COLECCIÓN PERSONAL</p>
       <h1 className="page-title">Tus favoritos<span className="title-period">.</span></h1>
-      <p className="page-intro">Guarda aquí los productos que quieres seguir explorando. La lista se conserva en este navegador.</p>
+      <p className="page-intro">Guarda aquí los productos que quieres seguir explorando. {storageMode === "shared" ? "La lista pertenece a tu cuenta y se comparte entre tus dispositivos." : "La lista de invitado se conserva en este navegador hasta que inicies sesión."}</p>
       {source === "demo" && <p className="page-intro" role="status">Los productos y precios de esta lista son datos de demostración local.</p>}
       <p aria-atomic="true" aria-live="polite" className="sr-only" role="status">{announcement}</p>
       {!ready ? <div className="empty-state">Cargando tu selección…</div> : products.length ? (
@@ -85,7 +79,7 @@ function FavoritesContents({ productsFromCatalog, source }: { productsFromCatalo
         <div className="empty-state">
           <span className="empty-mark"><Heart size={24} /></span>
           <h2>Guarda algo para volver a verlo.</h2>
-          <p>En el catálogo encontrarás el control para guardar favoritos. Tu colección permanece en este navegador.</p>
+          <p>En el catálogo encontrarás el control para guardar favoritos. {storageMode === "shared" ? "Tu colección se sincroniza con tu cuenta." : "La selección de invitado permanece en este navegador."}</p>
           <Link className="button button--dark" href="/catalogo">Explorar catálogo <ArrowRight size={14} /></Link>
         </div>
       )}
@@ -104,41 +98,54 @@ function CompareContents({ productsFromCatalog, source }: { productsFromCatalog:
   const [products, setProducts] = useState<Product[]>([]);
   const [ready, setReady] = useState(false);
   const [announcement, setAnnouncement] = useState("Cargando la comparativa.");
+  const [storageMode, setStorageMode] = useState(getStorePreferencesMode());
+  const [mutationPending, setMutationPending] = useState(false);
 
   useEffect(() => {
     const sync = () => {
       const ids = new Set(safeIds(COMPARE_KEY));
       const nextProducts = productsFromCatalog.filter((item) => ids.has(item.id));
+      setStorageMode(getStorePreferencesMode());
       setProducts(nextProducts);
       setReady(true);
       setAnnouncement(`La comparativa se ha actualizado. ${nextProducts.length} ${nextProducts.length === 1 ? "producto" : "productos"}.`);
     };
+    const failed = () => setAnnouncement("No se pudo sincronizar la comparativa. Comprueba la conexión e inténtalo de nuevo.");
     sync();
     window.addEventListener("nodria:compare", sync);
     window.addEventListener("storage", sync);
+    window.addEventListener("nodria:store-preferences-error", failed);
+    void refreshStorePreferences().catch(() => undefined);
     return () => {
       window.removeEventListener("nodria:compare", sync);
       window.removeEventListener("storage", sync);
+      window.removeEventListener("nodria:store-preferences-error", failed);
     };
   }, [productsFromCatalog]);
 
   const remove = (id: string) => {
-    const next = safeIds(COMPARE_KEY).filter((value) => value !== id);
-    if (!saveIds(COMPARE_KEY, next)) {
-      setAnnouncement("No se pudo actualizar la comparativa en este navegador.");
-      return;
-    }
-    window.dispatchEvent(new CustomEvent("nodria:compare"));
+    setMutationPending(true);
+    void mutateStorePreferences({ operation: "compare.remove", productId: id })
+      .then(() => setAnnouncement("Producto retirado de la comparativa."))
+      .catch(() => setAnnouncement("No se pudo retirar el producto. Comprueba la conexión e inténtalo de nuevo."))
+      .finally(() => setMutationPending(false));
   };
 
-  const add = (id: string) => {
+  const add = async (id: string) => {
+    if (getStorePreferencesMode() === "unknown" || getStorePreferencesMode() === "error") {
+      try { await refreshStorePreferences(); }
+      catch {
+        setAnnouncement("No se pudo sincronizar la comparativa. Comprueba la conexión e inténtalo de nuevo.");
+        return;
+      }
+    }
     const current = safeIds(COMPARE_KEY);
     if (current.length >= 4 || current.includes(id)) return;
-    if (!saveIds(COMPARE_KEY, [...current, id])) {
-      setAnnouncement("No se pudo actualizar la comparativa en este navegador.");
-      return;
-    }
-    window.dispatchEvent(new CustomEvent("nodria:compare"));
+    setMutationPending(true);
+    void mutateStorePreferences({ operation: "compare.add", productId: id })
+      .then(() => setAnnouncement("Producto añadido a la comparativa."))
+      .catch(() => setAnnouncement("No se pudo añadir el producto. La comparativa admite hasta cuatro productos."))
+      .finally(() => setMutationPending(false));
   };
 
   const attributes = [...new Set(products.flatMap((product) => product.specifications.map((spec) => spec.label)))];
@@ -149,7 +156,7 @@ function CompareContents({ productsFromCatalog, source }: { productsFromCatalog:
     <main className="page-wrap compare-page">
       <p className="eyebrow">DECIDE CON CLARIDAD{source === "demo" ? " · DEMO" : ""}</p>
       <h1 className="page-title">Comparador<span className="title-period">.</span></h1>
-      <p className="page-intro">Compara especificaciones propias de cada producto. Añade hasta cuatro y revisa diferencias sin perder el contexto. La lista se conserva en este navegador.</p>
+      <p className="page-intro">Compara especificaciones propias de cada producto. Añade hasta cuatro y revisa diferencias sin perder el contexto. {storageMode === "shared" ? "La selección pertenece a tu cuenta y se comparte entre dispositivos." : "La selección de invitado se conserva en este navegador."}</p>
       {source === "demo" && <p className="page-intro" role="status">Productos, precios y valoraciones de demostración local.</p>}
       <p aria-atomic="true" aria-live="polite" className="sr-only" role="status">{announcement}</p>
       {!ready ? <div className="empty-state">Cargando comparativa…</div> : products.length === 0 ? (
@@ -159,7 +166,7 @@ function CompareContents({ productsFromCatalog, source }: { productsFromCatalog:
           <p>Añade productos desde el catálogo o elige una opción de la lista para empezar una comparación.</p>
           <Link className="button button--dark" href="/catalogo">Elegir productos</Link>
           {compareChoices.length > 0 && <div className="compare-add-row" aria-label="Añadir un producto para comparar">
-            {compareChoices.slice(0, 5).map((product) => <button key={product.id} type="button" onClick={() => add(product.id)}>+ {product.name}</button>)}
+            {compareChoices.slice(0, 5).map((product) => <button disabled={mutationPending} key={product.id} type="button" onClick={() => add(product.id)}>+ {product.name}</button>)}
           </div>}
         </div>
       ) : <>
@@ -172,7 +179,7 @@ function CompareContents({ productsFromCatalog, source }: { productsFromCatalog:
                 <strong>{product.name}</strong>
               </Link>
               <small>{formatPrice(product.price)}</small>
-              <button className="compare-remove" type="button" onClick={() => remove(product.id)}>Quitar</button>
+              <button className="compare-remove" disabled={mutationPending} type="button" onClick={() => remove(product.id)}>Quitar</button>
             </th>)}</tr></thead>
             <tbody>
               <tr><th scope="row">CATEGORÍA</th>{products.map((product) => <td key={product.id}>{product.category}</td>)}</tr>
@@ -188,7 +195,7 @@ function CompareContents({ productsFromCatalog, source }: { productsFromCatalog:
         </div>
         <div className="compare-add-row" aria-label="Añadir otro producto">
           <span className="mono-label">AÑADIR A LA COMPARATIVA</span>
-          {compareChoices.map((product) => <button disabled={products.length >= 4} key={product.id} title={products.length >= 4 ? "El comparador admite hasta cuatro productos." : undefined} type="button" onClick={() => add(product.id)}>+ {product.name}</button>)}
+          {compareChoices.map((product) => <button disabled={mutationPending || products.length >= 4} key={product.id} title={products.length >= 4 ? "El comparador admite hasta cuatro productos." : undefined} type="button" onClick={() => add(product.id)}>+ {product.name}</button>)}
           {products.length >= 4 && <small>El comparador admite hasta cuatro productos.</small>}
         </div>
       </>}

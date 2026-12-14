@@ -41,6 +41,10 @@ async function openSession(browser: Browser, user: ConnectedDomainUser, destinat
   return { context, page };
 }
 
+async function waitForReviewsPage(page: Page) {
+  await expect(page.locator('main[aria-busy="true"]')).toHaveCount(0, { timeout: 20_000 });
+}
+
 async function metricCard(page: Page, label: string) {
   const card = page.locator("article").filter({ hasText: label });
   await expect(card).toHaveCount(1);
@@ -160,14 +164,21 @@ test("la review elegible queda pendiente, no se filtra y solo super_admin la pub
   const title = "Opinión conectada " + fixtures.runId.slice(0, 8);
   const body = "La compra llegó bien y el producto responde según sus especificaciones.";
   try {
-    await visitor.goto(reviewUrl);
-    await expect(visitor.getByText("Todavía no hay opiniones publicadas para este producto.")).toBeVisible();
+    await visitor.goto(reviewUrl, { waitUntil: "domcontentloaded", timeout: 20_000 });
+    await waitForReviewsPage(visitor);
+    const reviewMain = visitor.locator("main");
+    await expect(reviewMain).toHaveCount(1, { timeout: 20_000 });
+    await expect(reviewMain).toContainText("Opiniones de " + fixtures.product.name);
+    const emptyStateText = await reviewMain.innerText({ timeout: 10_000 });
+    expect(emptyStateText, "Unexpected public reviews page state: " + emptyStateText)
+      .toContain("Todavía no hay opiniones publicadas para este producto.");
     await expect(buyer.page.getByLabel("Compra entregada")).toContainText(fixtures.accountOrders.owner.number);
     await buyer.page.getByLabel("Compra entregada").selectOption(fixtures.accountOrders.owner.itemId);
-    await buyer.page.getByLabel("Valoración").selectOption("5");
-    await buyer.page.getByLabel("Título").fill(title);
-    await buyer.page.getByRole("textbox", { name: "Tu opinión" }).fill(body);
-    await buyer.page.getByRole("button", { name: "Enviar opinión" }).click();
+    const submissionForm = buyer.page.locator("form.review-submission-form");
+    await submissionForm.getByLabel("Valoración").selectOption("5");
+    await submissionForm.getByLabel("Título").fill(title);
+    await submissionForm.getByRole("textbox", { name: "Tu opinión" }).fill(body);
+    await submissionForm.getByRole("button", { name: "Enviar opinión" }).click();
     await expect(buyer.page.getByRole("status").filter({ hasText: "Se publicará cuando termine la revisión de moderación" })).toBeVisible();
     await expect(buyer.page.getByText("No hay compras entregadas de este producto disponibles para reseñar en esta cuenta.")).toBeVisible();
 
@@ -177,7 +188,8 @@ test("la review elegible queda pendiente, no se filtra y solo super_admin la pub
       author_id: fixtures.users.businessOwner.id,
       order_item_id: fixtures.accountOrders.owner.itemId,
     });
-    await visitor.reload();
+    await visitor.reload({ waitUntil: "domcontentloaded", timeout: 20_000 });
+    await waitForReviewsPage(visitor);
     await expect(visitor.getByText("Todavía no hay opiniones publicadas para este producto.")).toBeVisible();
     await expect(visitor.getByText(title)).toHaveCount(0);
 
@@ -199,7 +211,7 @@ test("la review elegible queda pendiente, no se filtra y solo super_admin la pub
 
     const published = readReviewById(String(pending?.id));
     expect(published).toMatchObject({ status: "published", moderated_by: fixtures.users.superAdmin.id });
-    await visitor.reload();
+    await visitor.reload({ waitUntil: "domcontentloaded", timeout: 20_000 });
     await expect(visitor.getByRole("heading", { name: title })).toBeVisible();
     await expect(visitor.getByText("Compra verificada")).toBeVisible();
 
@@ -372,7 +384,7 @@ test("analytics lee filas conectadas, aplica definiciones y oculta totales ante 
 
   const admin = await openSession(browser, fixtures.users.superAdmin, "/backoffice/analytics");
   try {
-    await expect(admin.page.getByText("SUPABASE · RLS ACTIVO")).toBeVisible();
+    await expect(admin.page.getByRole("region", { name: "Indicadores de negocio" })).toBeVisible();
     await expect(admin.page.getByRole("heading", { name: "Qué entra en cada cifra" })).toBeVisible();
     await expect(admin.page.getByRole("row", { name: /Conversión de solicitudes CRM/ })).toContainText("converted");
     const before = await readDashboardNumbers(admin.page);

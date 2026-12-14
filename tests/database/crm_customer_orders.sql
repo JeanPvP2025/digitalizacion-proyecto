@@ -1,5 +1,5 @@
 -- Run after a local migration reset with:
--- pnpm dlx supabase@latest test db --local tests/database/crm_customer_orders.sql
+-- pnpm exec supabase test db --local tests/database/crm_customer_orders.sql
 create extension if not exists pgtap with schema extensions;
 
 begin;

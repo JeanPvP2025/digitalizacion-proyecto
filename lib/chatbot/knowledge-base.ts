@@ -1,7 +1,7 @@
 /**
  * NODRIA Chatbot Knowledge Base
  * Deterministic technical reference and commercial FAQ repository.
- * Zero AI / Zero LLM. Pure structured technical rules and answers.
+ * Repositorio estructurado de reglas tecnicas y respuestas frecuentes.
  */
 
 import { normalizeText } from "./normalizer";

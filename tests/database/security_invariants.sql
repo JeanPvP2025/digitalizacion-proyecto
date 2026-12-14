@@ -1,10 +1,10 @@
 -- Run after a clean local reset with:
--- pnpm dlx supabase@latest test db --local tests/database
+-- pnpm exec supabase test db --local tests/database
 create extension if not exists pgtap with schema extensions;
 
 begin;
 set local search_path = public, extensions;
-select plan(60);
+select plan(61);
 
 insert into auth.users (
   id, aud, role, email, encrypted_password, email_confirmed_at,
@@ -17,6 +17,16 @@ values
 
 insert into public.user_role_grants (user_id, role)
 values ('10000000-0000-0000-0000-000000000002', 'sales_manager');
+
+create temporary table security_test_stock_state as
+select v.id as variant_id, i.warehouse_id, i.on_hand as initial_on_hand
+from public.product_variants v
+join public.products p on p.id = v.product_id
+join public.inventory i on i.variant_id = v.id
+join public.warehouses w on w.id = i.warehouse_id
+where v.sku = 'NDR-TEL-DIG-041' and v.is_active and p.is_published and w.code = 'NODRIA-DEMO';
+grant select on security_test_stock_state to authenticated, service_role;
+select is((select count(*)::integer from pg_temp.security_test_stock_state), 1, 'checkout fixture uses a currently published catalog variant with stock');
 
 select ok(
   not has_table_privilege('authenticated', 'public.inventory', 'INSERT')
@@ -157,8 +167,8 @@ select ok(
 insert into public.carts (id, user_id, status, currency)
 values ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000001', 'active', 'EUR');
 insert into public.cart_items (cart_id, variant_id, quantity)
-select '20000000-0000-0000-0000-000000000001', v.id, 2
-from public.product_variants v where v.sku = 'NOD-ARC-2T';
+select '20000000-0000-0000-0000-000000000001', variant_id, 2
+from pg_temp.security_test_stock_state;
 
 set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000001';
 set local "request.jwt.claims" = '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated"}';
@@ -185,17 +195,17 @@ select is(
 set local role service_role;
 select throws_ok(
   $$select public.adjust_inventory(
-    (select id from public.warehouses where code = 'MAD-CENTRAL'),
-    (select id from public.product_variants where sku = 'NOD-ARC-2T'),
+    (select warehouse_id from pg_temp.security_test_stock_state),
+    (select variant_id from pg_temp.security_test_stock_state),
     -100, 'Ajuste de prueba'
   )$$,
   '23514', null, 'inventory adjustment cannot consume reserved units'
 );
 reset role;
 select ok(
-  (select i.on_hand = 47 and i.reserved = 2
-    from public.inventory i join public.product_variants v on v.id = i.variant_id
-    where v.sku = 'NOD-ARC-2T' and i.warehouse_id = (select id from public.warehouses where code = 'MAD-CENTRAL')),
+  (select i.on_hand = s.initial_on_hand and i.reserved = 2
+    from public.inventory i
+    join pg_temp.security_test_stock_state s on s.variant_id = i.variant_id and s.warehouse_id = i.warehouse_id),
   'a rejected adjustment leaves physical and reserved stock unchanged'
 );
 select ok(
@@ -261,12 +271,12 @@ select is(
   'fulfillment advances the paid order to shipped'
 );
 select is(
-  (select i.on_hand from public.inventory i join public.product_variants v on v.id = i.variant_id where v.sku = 'NOD-ARC-2T' and i.warehouse_id = (select id from public.warehouses where code = 'MAD-CENTRAL')),
-  45,
+  (select i.on_hand from public.inventory i join pg_temp.security_test_stock_state s on s.variant_id = i.variant_id and s.warehouse_id = i.warehouse_id),
+  (select initial_on_hand - 2 from pg_temp.security_test_stock_state),
   'fulfillment decrements physical stock'
 );
 select is(
-  (select i.reserved from public.inventory i join public.product_variants v on v.id = i.variant_id where v.sku = 'NOD-ARC-2T' and i.warehouse_id = (select id from public.warehouses where code = 'MAD-CENTRAL')),
+  (select i.reserved from public.inventory i join pg_temp.security_test_stock_state s on s.variant_id = i.variant_id and s.warehouse_id = i.warehouse_id),
   0,
   'fulfillment clears reserved stock'
 );
@@ -372,8 +382,8 @@ reset role;
 insert into public.carts (id, user_id, status, currency)
 values ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000001', 'active', 'EUR');
 insert into public.cart_items (cart_id, variant_id, quantity)
-select '20000000-0000-0000-0000-000000000002', v.id, 1
-from public.product_variants v where v.sku = 'NOD-ARC-2T';
+select '20000000-0000-0000-0000-000000000002', variant_id, 1
+from pg_temp.security_test_stock_state;
 
 set local "request.jwt.claim.sub" = '10000000-0000-0000-0000-000000000001';
 set local "request.jwt.claims" = '{"sub":"10000000-0000-0000-0000-000000000001","role":"authenticated"}';

@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { demoProducts } from "@/lib/catalog";
 
@@ -13,6 +15,7 @@ function queryResult(data: unknown, error: unknown = null) {
 
 function mockClient(results: Record<string, ReturnType<typeof queryResult>>) {
   return {
+    rpc: vi.fn((functionName: string) => Promise.resolve(results[functionName] ?? queryResult([]))),
     from: vi.fn((table: string) => {
       const result = results[table] ?? queryResult([]);
       const query = {
@@ -59,7 +62,7 @@ function catalogueResults() {
       },
       current_price: reference.price.toFixed(2), currency: "EUR", is_active: true,
     }]),
-    inventory: queryResult([{ variant_id: "00000000-0000-4000-8000-000000000001", on_hand: 10, reserved: 0 }]),
+    get_public_catalog_availability: queryResult([{ variant_id: "00000000-0000-4000-8000-000000000001", available_quantity: 10 }]),
   };
 }
 
@@ -85,20 +88,30 @@ describe("PC Builder catalogue loading boundary", () => {
     expect(result.components).toHaveLength(64);
     expect(result.omittedVariants).toBe(0);
     expect(new Set(result.components.map(({ category }) => category)).size).toBe(8);
-    expect(result.components.every((component) => /^https:\/\/(img|thumb)\.pccomponentes\.com\//.test(component.imageUrl ?? "") &&
-      component.priceEur > 0 && component.modelNumber)).toBe(true);
+    expect(result.components.every((component) => {
+      const imageUrl = component.imageUrl ?? "";
+      if (!imageUrl.startsWith("/images/pc-builder/")) return false;
+      const imagePath = join(process.cwd(), "public", imageUrl.slice(1));
+      if (!existsSync(imagePath)) return false;
+      const image = readFileSync(imagePath);
+      return image.length > 1_000 && image[0] === 0xff && image[1] === 0xd8;
+    })).toBe(true);
+    expect(result.components.every((component) => component.priceEur > 0 && component.modelNumber)).toBe(true);
     expect(supabaseMock.createClient).not.toHaveBeenCalled();
   });
 
   it("loads sellable options by real variant ID from the public catalogue", async () => {
     setSupabaseMode();
-    supabaseMock.createClient.mockReturnValue(mockClient(catalogueResults()));
+    const client = mockClient(catalogueResults());
+    supabaseMock.createClient.mockReturnValue(client);
     const { getPcBuilderCatalog } = await import("@/lib/pc-builder/catalog");
     const result = await getPcBuilderCatalog();
     expect(result.source).toBe("supabase");
     if (result.source !== "supabase") throw new Error("Expected the connected catalogue.");
     expect(result.components).toHaveLength(1);
-    expect(result.components[0]).toMatchObject({ variantId: "00000000-0000-4000-8000-000000000001", productId: demoProducts[0]!.id, priceEur: demoProducts[0]!.price });
+    expect(result.components[0]).toMatchObject({ variantId: "00000000-0000-4000-8000-000000000001", productId: demoProducts[0]!.id, priceEur: demoProducts[0]!.price, stock: 10 });
+    expect(client.rpc).toHaveBeenCalledWith("get_public_catalog_availability");
+    expect(client.from.mock.calls.some(([table]) => table === "inventory")).toBe(false);
     expect(supabaseMock.createClient).toHaveBeenCalledWith("http://127.0.0.1:56201", "test-publishable-key", expect.any(Object));
   });
 
@@ -118,7 +131,7 @@ describe("PC Builder catalogue loading boundary", () => {
         id: reference.id, slug: reference.slug, name: reference.name, brand: reference.brand,
         summary: reference.summary, image_url: reference.image, image_alt: reference.imageAlt, is_published: false,
       }]),
-      inventory: queryResult([{ variant_id: "00000000-0000-4000-8000-000000000001", on_hand: 5, reserved: 0 }]),
+      get_public_catalog_availability: queryResult([{ variant_id: "00000000-0000-4000-8000-000000000001", available_quantity: 5 }]),
     }));
     const { getPcBuilderCatalog } = await import("@/lib/pc-builder/catalog");
     const result = await getPcBuilderCatalog();

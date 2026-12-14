@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AlertCircle, ArrowRight, Check, LoaderCircle, ShieldCheck } from "lucide-react";
 import { checkoutResponseSchema, type CheckoutResponse } from "@/lib/commerce/contracts";
 import type { CheckoutMode } from "@/lib/commerce/mode";
-import { clearCart, readCart, type CartLine } from "@/components/storefront/store-interactions";
+import { clearCart, getCartMode, readCart, refreshCart, type CartLine } from "@/components/storefront/store-interactions";
 import { toCheckoutCartItems } from "@/lib/pc-builder/cart";
 import { formatPrice } from "@/lib/catalog";
 
@@ -27,33 +27,68 @@ function cartFingerprint(lines: CartLine[]) {
   return JSON.stringify(lines.map(({ id, variantId, quantity }) => ({ id, variantId, quantity })).sort((left, right) => left.id.localeCompare(right.id)));
 }
 
-async function requestFingerprint(items: ReturnType<typeof toCheckoutCartItems>, customer: CheckoutCustomer) {
-  if (!globalThis.crypto?.subtle) return null;
-  const content = JSON.stringify({ items: [...items].sort((left, right) => ("variantId" in left ? left.variantId : left.productId).localeCompare("variantId" in right ? right.variantId : right.productId)), customer });
-  const digest = await globalThis.crypto.subtle.digest("SHA-256", new TextEncoder().encode(content));
-  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+type StoredCheckoutAttempt = { key: string; lines: CartLine[] };
+
+function createIdempotencyKey() {
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi.randomUUID === "function") return cryptoApi.randomUUID();
+  const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-function getRequestIdempotencyKey(fingerprint: string | null, current: { fingerprint: string | null; key: string } | null) {
-  if (current?.fingerprint === fingerprint) return current.key;
-  if (fingerprint) {
-    try {
-      const stored: unknown = JSON.parse(window.sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY) ?? "null");
-      if (typeof stored === "object" && stored !== null && "fingerprint" in stored && "key" in stored &&
-          stored.fingerprint === fingerprint && typeof stored.key === "string") {
-        return stored.key;
-      }
-    } catch {
-      // A private browsing policy may disable session storage; the request can still use an in-memory key.
-    }
-  }
+function readStoredCheckoutAttempt(): StoredCheckoutAttempt | null {
+  try {
+    const stored: unknown = JSON.parse(window.sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY) ?? "null");
+    if (typeof stored !== "object" || stored === null || !("key" in stored) || !("lines" in stored)) return null;
+    const value = stored as { key?: unknown; lines?: unknown };
+    if (typeof value.key !== "string" || !/^[0-9a-f-]{36}$/i.test(value.key) ||
+        !Array.isArray(value.lines) || value.lines.length < 1 || value.lines.length > 64) return null;
 
-  const key = globalThis.crypto.randomUUID();
-  if (fingerprint) {
-    try { window.sessionStorage.setItem(IDEMPOTENCY_STORAGE_KEY, JSON.stringify({ fingerprint, key })); }
-    catch { /* Keep the key in memory when browser storage is unavailable. */ }
+    const lines = value.lines.flatMap((line): CartLine[] => {
+      if (typeof line !== "object" || line === null) return [];
+      const item = line as Partial<CartLine>;
+      if (typeof item.id !== "string" || item.id.length < 1 || item.id.length > 160 ||
+          typeof item.name !== "string" || item.name.length < 1 || item.name.length > 240 ||
+          typeof item.price !== "number" || !Number.isFinite(item.price) || item.price < 0 ||
+          typeof item.quantity !== "number" || !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 10 ||
+          (item.type !== "product" && item.type !== "builder") ||
+          (item.variantId !== undefined && (typeof item.variantId !== "string" || item.variantId.length < 1 || item.variantId.length > 80)) ||
+          (item.type === "builder" && typeof item.variantId !== "string") ||
+          (item.sku !== undefined && (typeof item.sku !== "string" || item.sku.length > 160))) return [];
+      return [{
+        id: item.id,
+        name: item.name,
+        price: item.price,
+        quantity: item.quantity,
+        type: item.type,
+        ...(item.variantId ? { variantId: item.variantId } : {}),
+        ...(item.sku ? { sku: item.sku } : {}),
+      }];
+    });
+    if (lines.length !== value.lines.length) return null;
+    return { key: value.key, lines };
+  } catch {
+    return null;
   }
-  return key;
+}
+
+function persistCheckoutAttempt(key: string, lines: CartLine[]) {
+  try {
+    // Keep only the item snapshot needed to resume; customer names, email, phone and address are never stored.
+    window.sessionStorage.setItem(IDEMPOTENCY_STORAGE_KEY, JSON.stringify({
+      key,
+      lines: lines.map(({ id, variantId, name, price, sku, quantity, type }) => ({ id, variantId, name, price, sku, quantity, type })),
+    }));
+  } catch {
+    // The checkout can continue in memory when session storage is disabled.
+  }
+}
+
+function getRequestIdempotencyKey(current: { key: string } | null) {
+  return current?.key ?? readStoredCheckoutAttempt()?.key ?? createIdempotencyKey();
 }
 
 function clearRequestIdempotencyKey(key: string) {
@@ -72,11 +107,28 @@ export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
   const [error, setError] = useState("");
   const [result, setResult] = useState<CheckoutResponse | null>(null);
   const [cart, setCart] = useState<CartLine[]>([]);
-  const idempotencyRef = useRef<{ fingerprint: string | null; key: string } | null>(null);
+  const [recoveredPendingAttempt, setRecoveredPendingAttempt] = useState(false);
+  const idempotencyRef = useRef<{ key: string } | null>(null);
 
   useEffect(() => {
-    const syncCart = () => setCart(readCart());
+    const syncCart = () => {
+      const recoveryLines = readStoredCheckoutAttempt()?.lines ?? [];
+      if (recoveryLines.length > 0) {
+        setCart(recoveryLines);
+        setRecoveredPendingAttempt(true);
+        return;
+      }
+      const currentLines = readCart();
+      if (currentLines.length > 0) {
+        setCart(currentLines);
+        setRecoveredPendingAttempt(false);
+        return;
+      }
+      setCart([]);
+      setRecoveredPendingAttempt(false);
+    };
     syncCart();
+    void refreshCart().then(syncCart).catch(() => undefined);
     window.addEventListener("nodria:cart", syncCart);
     window.addEventListener("storage", syncCart);
     return () => {
@@ -89,11 +141,23 @@ export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitting) return;
+    const form = new FormData(event.currentTarget);
+    const wasRecovering = Boolean(readStoredCheckoutAttempt() || idempotencyRef.current);
     setError("");
-    const lines = readCart();
+    let lines: CartLine[];
+    try {
+      await refreshCart();
+      const currentLines = readCart();
+      const recoveryLines = readStoredCheckoutAttempt()?.lines ?? [];
+      lines = recoveryLines.length > 0 ? recoveryLines : currentLines;
+      setCart(lines);
+      setRecoveredPendingAttempt(recoveryLines.length > 0);
+    } catch {
+      setError("No se pudo sincronizar el carrito con el servidor. Conserva esta página e inténtalo de nuevo.");
+      return;
+    }
     if (lines.length === 0) { setError("El carrito está vacío. Añade un producto antes de finalizar el pedido."); return; }
 
-    const form = new FormData(event.currentTarget);
     const customer: CheckoutCustomer = {
       name: String(form.get("name") ?? ""),
       email: String(form.get("email") ?? ""),
@@ -108,9 +172,9 @@ export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
 
     setSubmitting(true);
     try {
-      const attemptFingerprint = await requestFingerprint(items, customer);
-      const idempotencyKey = getRequestIdempotencyKey(attemptFingerprint, idempotencyRef.current);
-      idempotencyRef.current = { fingerprint: attemptFingerprint, key: idempotencyKey };
+      const idempotencyKey = getRequestIdempotencyKey(idempotencyRef.current);
+      idempotencyRef.current = { key: idempotencyKey };
+      persistCheckoutAttempt(idempotencyKey, lines);
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -123,6 +187,11 @@ export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
       });
       const responseBody: unknown = await response.json().catch(() => null);
       if (!response.ok) {
+        if (response.status < 500 && !wasRecovering) {
+          clearRequestIdempotencyKey(idempotencyKey);
+          idempotencyRef.current = null;
+          setRecoveredPendingAttempt(false);
+        }
         const message = typeof responseBody === "object" && responseBody !== null && "error" in responseBody && typeof responseBody.error === "string"
           ? responseBody.error
           : "No se ha podido guardar el pedido.";
@@ -140,12 +209,17 @@ export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
       setResult(checkoutResult);
       clearRequestIdempotencyKey(idempotencyKey);
       idempotencyRef.current = null;
+      setRecoveredPendingAttempt(false);
       if ((checkoutResult.mode === "supabase" && checkoutResult.orderStatus !== "pending_payment") ||
           (checkoutResult.mode === "demo" && (checkoutResult.paymentStatus === "approved" || checkoutResult.paymentStatus === "processing"))) {
 
         if (cartFingerprint(readCart()) === submittedCart) {
-          clearCart();
-          setCart([]);
+          if (getCartMode() === "shared") {
+            void refreshCart().then(() => setCart(readCart())).catch(() => setCart([]));
+          } else {
+            await clearCart();
+            setCart([]);
+          }
         }
       }
     } catch (cause) {
@@ -190,6 +264,7 @@ export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
       <div className="checkout-main">
         <div className="checkout-steps"><span className="checkout-step"><i>1</i> CARRITO</span><span className="checkout-step active"><i>2</i> ENTREGA Y PAGO</span><span className="checkout-step"><i>3</i> CONFIRMACIÓN</span></div>
         <p className="checkout-auth-note">Usa datos ficticios para la entrega. No se enviará el pedido ni se realizará ningún cargo.</p>
+        {recoveredPendingAttempt && <p className="checkout-auth-note" role="status">No se pudo confirmar el resultado del intento anterior. Conservamos temporalmente los artículos y la referencia para que puedas reintentar sin duplicar el pedido; vuelve a introducir los mismos datos de entrega.</p>}
         {mode === "supabase" && <p className="checkout-auth-note">Para finalizar el pedido, inicia sesión con tu cuenta. <Link href="/acceso?next=%2Fcheckout">Iniciar sesión o crear cuenta</Link></p>}
         {mode === "unavailable" && <p className="checkout-error" role="status">La finalización de pedidos no está disponible en este momento.</p>}
         <section className="form-section"><h2>¿A quién enviamos el pedido?</h2><div className="form-grid"><div className="field"><label htmlFor="name">Nombre y apellidos</label><input id="name" name="name" autoComplete="name" required defaultValue="Alex García" /></div><div className="field"><label htmlFor="email">Correo electrónico</label><input id="email" name="email" type="email" autoComplete="email" required defaultValue="alex.garcia@demo.nodria.test" /></div><div className="field"><label htmlFor="phone">Teléfono</label><input id="phone" name="phone" type="tel" autoComplete="tel" defaultValue="600 000 000" /></div><div className="field field--wide"><label htmlFor="address">Dirección de entrega y facturación</label><input id="address" name="address" autoComplete="street-address" required defaultValue="Calle de la Innovación, 12" /></div><div className="field"><label htmlFor="postalCode">Código postal</label><input id="postalCode" name="postalCode" autoComplete="postal-code" inputMode="numeric" required defaultValue="28013" pattern="[0-9]{5}" title="Introduce un código postal de cinco cifras" /></div><div className="field"><label htmlFor="city">Municipio</label><input id="city" name="city" autoComplete="address-level2" required defaultValue="Madrid" /></div><div className="field"><label htmlFor="province">Provincia</label><input id="province" name="province" autoComplete="address-level1" required defaultValue="Madrid" /></div></div></section>

@@ -1,0 +1,262 @@
+param(
+  [switch]$Install,
+  [switch]$ValidateOnly,
+  [switch]$StartAfterInstall
+)
+
+$ErrorActionPreference = "Stop"
+$root = [System.IO.Path]::GetFullPath($PSScriptRoot)
+$instancePath = Join-Path $root "config\instance.json"
+$configRoot = Join-Path $root "config"
+$dataRoot = Join-Path $root "data"
+$runRoot = Join-Path $dataRoot "run"
+$logRoot = Join-Path $root "logs"
+$serviceExe = Join-Path $root "bin\NODRIA-Service.exe"
+$serviceXml = Join-Path $root "bin\NODRIA-Service.xml"
+$win32PowerShell = Join-Path $env:SystemRoot "System32\WindowsPowerShell\v1.0\powershell.exe"
+$serviceHost = Join-Path $root "Service-Host.ps1"
+$startScript = Join-Path $root "Start-NODRIA.ps1"
+$serviceStop = Join-Path $root "Stop-NODRIA.ps1"
+$localServiceSid = "S-1-5-19"
+$systemSid = "S-1-5-18"
+
+if ($Install -eq $ValidateOnly) { throw "Choose exactly one: -Install or -ValidateOnly." }
+if ($StartAfterInstall -and -not $Install) { throw "-StartAfterInstall requires -Install." }
+
+function Assert-SafePath([string]$Path, [switch]$Optional) {
+  if (-not (Test-Path -LiteralPath $Path)) {
+    if ($Optional) { return }
+    throw "Required NODRIA service component is missing: $Path"
+  }
+  if ((Get-Item -LiteralPath $Path).Attributes -band [IO.FileAttributes]::ReparsePoint) {
+    throw "NODRIA service paths cannot be symbolic links or reparse points: $Path"
+  }
+}
+
+function Get-AdministratorSid {
+  $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+  $principal = [System.Security.Principal.WindowsPrincipal]::new($identity)
+  if (-not $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    throw "Windows service installation and removal require an elevated PowerShell window."
+  }
+  return $identity.User.Value
+}
+
+function Write-AtomicJson([string]$Path, [object]$Value, [string[]]$AllowedSids) {
+  if (Test-Path -LiteralPath $Path) { Assert-SafePath $Path }
+  $temporaryPath = Join-Path (Split-Path -Parent $Path) (".nodria-service-" + [guid]::NewGuid().ToString("N") + ".tmp")
+  try {
+    $stream = [System.IO.File]::Open($temporaryPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
+    $stream.Dispose()
+    $json = $Value | ConvertTo-Json -Depth 8
+    [System.IO.File]::WriteAllText($temporaryPath, $json, (New-Object System.Text.UTF8Encoding($false)))
+    $grants = @($AllowedSids | Select-Object -Unique | ForEach-Object { "*${_}:(F)" }) + "*${systemSid}:(F)"
+    & icacls.exe $temporaryPath /inheritance:r /grant:r @grants | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not protect the NODRIA service configuration file." }
+    if (Test-Path -LiteralPath $Path) { [System.IO.File]::Replace($temporaryPath, $Path, $null) }
+    else { [System.IO.File]::Move($temporaryPath, $Path) }
+  } finally {
+    if (Test-Path -LiteralPath $temporaryPath) { Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue }
+  }
+}
+
+function Grant-LocalService([string]$Path, [string]$Permission, [switch]$Children) {
+  $flags = if ($Children) { "(OI)(CI)" } else { "" }
+  & icacls.exe $Path /grant ("*{0}:{1}{2}" -f $localServiceSid, $flags, $Permission) | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Could not grant the NODRIA service its minimum file access to $Path." }
+}
+
+function Revoke-LocalServiceAccess {
+  $directories = @($root, $dataRoot, $configRoot, $runRoot, $logRoot)
+  $files = @($instancePath, (Join-Path $configRoot "postgrest.conf"), (Join-Path $configRoot "Caddyfile"))
+  foreach ($path in $directories + $files) {
+    if (-not (Test-Path -LiteralPath $path)) { continue }
+    Assert-SafePath $path
+    & icacls.exe $path /remove ("*{0}" -f $localServiceSid) | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not remove the NODRIA service account from $path." }
+  }
+}
+
+function Test-PortAvailable([string]$Address, [int]$Port) {
+  $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Parse($Address), $Port)
+  try { $listener.Start(); return $true } catch { return $false } finally { $listener.Stop() }
+}
+
+foreach ($required in @($root, $instancePath, $configRoot, $dataRoot, $runRoot, $logRoot, $serviceExe, $win32PowerShell, $serviceHost, $startScript, $serviceStop)) {
+  Assert-SafePath $required
+}
+foreach ($optionalConfig in @((Join-Path $configRoot "postgrest.conf"), (Join-Path $configRoot "Caddyfile"))) {
+  Assert-SafePath $optionalConfig -Optional
+}
+$instance = Get-Content -LiteralPath $instancePath -Raw | ConvertFrom-Json
+if ($instance.adminSetupCode) { throw "Complete first-administrator registration with the interactive NODRIA launcher before installing the service." }
+$mode = [string]$instance.networkMode
+$webPort = 0
+$dbPort = 0
+$postgrestPort = 0
+if ($mode -notin @("lan", "local") -or
+    -not [int]::TryParse([string]$instance.webPort, [ref]$webPort) -or $webPort -lt 1 -or $webPort -gt 65535 -or
+    -not [int]::TryParse([string]$instance.dbPort, [ref]$dbPort) -or $dbPort -lt 1024 -or $dbPort -gt 65535 -or
+    -not [int]::TryParse([string]$instance.postgrestPort, [ref]$postgrestPort) -or $postgrestPort -lt 1024 -or $postgrestPort -gt 65535) {
+  throw "The saved NODRIA network mode or service port configuration is invalid."
+}
+if ($mode -eq "lan") {
+  $ip = $null
+  if (-not [System.Net.IPAddress]::TryParse([string]$instance.interfaceAddress, [ref]$ip) -or $ip.AddressFamily -ne [System.Net.Sockets.AddressFamily]::InterNetwork -or [System.Net.IPAddress]::IsLoopback($ip)) {
+    throw "The saved NODRIA LAN interface must be an active, non-loopback IPv4 address."
+  }
+  if (-not (Get-NetIPAddress -AddressFamily IPv4 -AddressState Preferred -ErrorAction SilentlyContinue | Where-Object IPAddress -eq $ip.ToString())) {
+    throw "The saved NODRIA LAN address is not currently assigned to this server."
+  }
+  $bindAddress = $ip.ToString()
+} else { $bindAddress = "127.0.0.1" }
+
+if (Test-Path -LiteralPath (Join-Path $dataRoot "db\postmaster.pid")) {
+  throw "Stop NODRIA before installing it as a Windows service. The PostgreSQL PID file is still present."
+}
+foreach ($descriptorName in @("app.json", "postgrest.json", "caddy.json")) {
+  $descriptor = Join-Path $runRoot $descriptorName
+  if (Test-Path -LiteralPath $descriptor) { throw "Stop NODRIA before installing the service; a process descriptor remains at $descriptor." }
+}
+foreach ($entry in @(@{ Address = "127.0.0.1"; Port = $dbPort }, @{ Address = "127.0.0.1"; Port = $postgrestPort }, @{ Address = $bindAddress; Port = $webPort })) {
+  if (-not (Test-PortAvailable $entry.Address ([int]$entry.Port))) {
+    throw "A configured NODRIA port is already in use at $($entry.Address):$($entry.Port). No process was stopped."
+  }
+}
+
+$currentSid = if ($Install) { Get-AdministratorSid } else { [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value }
+$operatorSid = [string]$instance.operatorSid
+if ($operatorSid -and $operatorSid -notmatch '^S-1-5-21-(\d+-){3}\d+$') { throw "The saved NODRIA operator SID is invalid." }
+if (-not $operatorSid) { $operatorSid = $currentSid }
+$serviceId = [string]$instance.serviceId
+if ($serviceId -and $serviceId -notmatch '^NODRIA[0-9A-F]{24}$') { throw "The saved NODRIA service identity is invalid." }
+if (-not $serviceId) {
+  $randomBytes = New-Object byte[] 12
+  $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+  try { $rng.GetBytes($randomBytes) } finally { $rng.Dispose() }
+  $serviceId = "NODRIA" + ([System.BitConverter]::ToString($randomBytes) -replace "-", "")
+}
+if (Get-Service -Name $serviceId -ErrorAction SilentlyContinue) { throw "A Windows service already exists with this NODRIA installation ID. No service was changed." }
+
+$escapedPowerShell = [System.Security.SecurityElement]::Escape($win32PowerShell)
+$arguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;%BASE%\..\Service-Host.ps1&quot;'
+$stopArguments = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;%BASE%\..\Stop-NODRIA.ps1&quot; -ServiceStop'
+$serviceXmlText = @"
+<?xml version="1.0" encoding="UTF-8"?>
+<service>
+  <id>$serviceId</id>
+  <name>NODRIA ($serviceId)</name>
+  <description>NODRIA local multi-user server.</description>
+  <executable>$escapedPowerShell</executable>
+  <startarguments>$arguments</startarguments>
+  <stopexecutable>$escapedPowerShell</stopexecutable>
+  <stoparguments>$stopArguments</stoparguments>
+  <stoptimeout>120sec</stoptimeout>
+  <startmode>Automatic</startmode>
+  <serviceaccount>
+    <domain>NT AUTHORITY</domain>
+    <user>LocalService</user>
+  </serviceaccount>
+  <workingdirectory>%BASE%\..</workingdirectory>
+  <logpath>%BASE%\..\logs\windows-service</logpath>
+  <log mode="roll" />
+  <onfailure action="restart" delay="10 sec" />
+  <resetfailure>1 hour</resetfailure>
+</service>
+"@
+$parsedXml = [xml]$serviceXmlText
+if ($parsedXml.service.id -ne $serviceId -or $parsedXml.service.serviceaccount.user -ne "LocalService" -or -not $parsedXml.service.stoparguments.Contains("-ServiceStop")) {
+  throw "The generated WinSW service configuration failed its structural validation."
+}
+
+if ($ValidateOnly) {
+  Write-Output "[PASS] NODRIA Windows service configuration is valid; no Windows service or ACL was changed."
+  Write-Output ("[PASS] Service identity is unique and the account is NT AUTHORITY\LocalService; mode is {0}, port is {1}." -f $mode, $webPort)
+  exit 0
+}
+
+$oldInstanceRaw = Get-Content -LiteralPath $instancePath -Raw
+$oldInstanceAcl = (Get-Acl -LiteralPath $instancePath).Sddl
+$serviceInstalled = $false
+try {
+  $instance | Add-Member -NotePropertyName operatorSid -NotePropertyValue $operatorSid -Force
+  $instance | Add-Member -NotePropertyName serviceInstallerSid -NotePropertyValue $currentSid -Force
+  $instance | Add-Member -NotePropertyName serviceId -NotePropertyValue $serviceId -Force
+  Write-AtomicJson $instancePath $instance @($currentSid, $operatorSid, $localServiceSid)
+
+  Grant-LocalService $root "RX" -Children
+  Grant-LocalService $dataRoot "M" -Children
+  Grant-LocalService $configRoot "M" -Children
+  Grant-LocalService $runRoot "M" -Children
+  Grant-LocalService $logRoot "M" -Children
+  foreach ($path in @($instancePath, (Join-Path $configRoot "postgrest.conf"), (Join-Path $configRoot "Caddyfile"))) {
+    if (Test-Path -LiteralPath $path -PathType Leaf) { Assert-SafePath $path; Grant-LocalService $path "F" }
+  }
+  $serviceLogRoot = Join-Path $logRoot "windows-service"
+  if (Test-Path -LiteralPath $serviceLogRoot) { Assert-SafePath $serviceLogRoot }
+  else {
+    New-Item -ItemType Directory -Path $serviceLogRoot | Out-Null
+  }
+  [System.IO.File]::WriteAllText($serviceXml, $serviceXmlText, (New-Object System.Text.UTF8Encoding($false)))
+
+  Push-Location (Split-Path -Parent $serviceExe)
+  try {
+    & $serviceExe install
+    if ($LASTEXITCODE -ne 0) {
+      $possibleService = Get-CimInstance Win32_Service -Filter "Name='$serviceId'" -ErrorAction SilentlyContinue
+      if ($possibleService -and [string]$possibleService.PathName -match ('^\s*"?' + [regex]::Escape([System.IO.Path]::GetFullPath($serviceExe)) + '"?(\s|$)')) { $serviceInstalled = $true }
+      throw "WinSW did not install the NODRIA service."
+    }
+  } finally { Pop-Location }
+  $serviceInstalled = $true
+  $winService = Get-CimInstance Win32_Service -Filter "Name='$serviceId'" -ErrorAction Stop
+  $registeredPath = [string]$winService.PathName
+  $expectedPathPattern = '^\s*"?' + [regex]::Escape([System.IO.Path]::GetFullPath($serviceExe)) + '"?(\s|$)'
+  if ($registeredPath -notmatch $expectedPathPattern) {
+    throw "Windows registered a service path that does not match this NODRIA installation."
+  }
+  if ($StartAfterInstall) {
+    & $serviceExe start
+    if ($LASTEXITCODE -ne 0) { throw "WinSW could not start the NODRIA service." }
+    $healthScript = Join-Path $root "https-probe.mjs"
+    $nodeExe = Join-Path $root "bin\node\node.exe"
+    $ready = $false
+    for ($attempt = 0; $attempt -lt 90; $attempt++) {
+      $state = (Get-Service -Name $serviceId -ErrorAction SilentlyContinue).Status
+      if ($state -ne "Running") { Start-Sleep -Seconds 1; continue }
+      try {
+        if ($mode -eq "lan") {
+          $ca = Join-Path $dataRoot "Caddy\pki\authorities\local\root.crt"
+          if (Test-Path -LiteralPath $ca -PathType Leaf) {
+            & $nodeExe $healthScript "https://$bindAddress`:$webPort/api/supabase-local/auth/v1/health" $ca "portable-anon-key" | Out-Null
+            if ($LASTEXITCODE -eq 0) { $ready = $true; break }
+          }
+        } else {
+          $response = Invoke-WebRequest -Uri "http://127.0.0.1`:$webPort/api/supabase-local/auth/v1/health" -Headers @{ apikey = "portable-anon-key" } -TimeoutSec 3 -UseBasicParsing
+          if ($response.StatusCode -eq 200 -and $response.Content -match '"database"\s*:\s*"ok"') { $ready = $true; break }
+        }
+      } catch {}
+      Start-Sleep -Seconds 1
+    }
+    if (-not $ready) { throw "The installed Windows service did not pass its application and database readiness check." }
+    Write-Output ("[PASS] NODRIA Windows service is running and health-checked at {0}://{1}:{2}." -f $(if ($mode -eq "lan") { "https" } else { "http" }), $bindAddress, $webPort)
+  } else {
+    Write-Output "[PASS] NODRIA Windows service was installed. Start it with the NODRIA service launcher or Windows Services."
+  }
+} catch {
+  $failure = $_
+  if ($serviceInstalled) {
+    try { & $serviceExe stopwait | Out-Null } catch {}
+    try { & $serviceStop | Out-Null } catch {}
+    try { & $serviceExe uninstall | Out-Null } catch {}
+  }
+  if (Test-Path -LiteralPath $serviceXml) { Remove-Item -LiteralPath $serviceXml -Force -ErrorAction SilentlyContinue }
+  if (Test-Path -LiteralPath $instancePath) {
+    [System.IO.File]::WriteAllText($instancePath, $oldInstanceRaw, (New-Object System.Text.UTF8Encoding($false)))
+    $acl = Get-Acl -LiteralPath $instancePath
+    $acl.SetSecurityDescriptorSddlForm($oldInstanceAcl)
+    Set-Acl -LiteralPath $instancePath -AclObject $acl
+  }
+  try { Revoke-LocalServiceAccess } catch { Write-Error -ErrorAction Continue "Service installation failed and the LocalService ACL cleanup needs administrator review." }
+  throw $failure
+}

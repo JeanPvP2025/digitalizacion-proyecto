@@ -31,9 +31,9 @@ El catálogo seed coincide con los seis productos del fixture de storefront, sus
 
 ## Operación local
 
-Con Supabase CLI y Docker disponibles, `pnpm dlx supabase@latest start` inicia el stack local; `pnpm dlx supabase@latest db reset` reconstruye el esquema desde las migraciones y ejecuta `supabase/seed.sql`. El proyecto reserva los puertos 56200–56209 porque Windows excluye el rango predeterminado.
+Con Supabase CLI y Docker disponibles, `pnpm exec supabase start` inicia el stack local; `pnpm exec supabase db reset` reconstruye el esquema desde las migraciones y ejecuta `supabase/seed.sql`. El proyecto reserva los puertos 56200–56209 porque Windows excluye el rango predeterminado.
 
-Las pruebas PostgreSQL/pgTAP versionadas en `tests/database/` se ejecutan con `pnpm dlx supabase@latest test db --local tests/database`. El reset, seed, las pruebas y `pnpm dlx supabase@latest db lint --local` forman el gate de cambios de esquema. La suite contiene 60 verificaciones de permisos, contratos RPC, conciliación de reservas, cierres de pago/fulfillment, idempotencia y límites de devolución. Las funciones de pago y operaciones no tienen consumidores en la UI/API todavía; el owner de Auth/runtime debe integrarlas desde handlers de servidor antes de presentar esos flujos como conectados.
+Las pruebas PostgreSQL/pgTAP versionadas en `tests/database/` se ejecutan con `pnpm exec supabase test db --local tests/database`. El reset, seed, las pruebas y `pnpm exec supabase db lint --local` forman el gate de cambios de esquema. La suite contiene 60 verificaciones de permisos, contratos RPC, conciliación de reservas, cierres de pago/fulfillment, idempotencia y límites de devolución. Las funciones de pago y operaciones no tienen consumidores en la UI/API todavía; el owner de Auth/runtime debe integrarlas desde handlers de servidor antes de presentar esos flujos como conectados.
 
 ## Límites pendientes de integración
 

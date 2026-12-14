@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { assertIsolatedSupabaseApiUrl, resolveIsolatedSupabaseDatabaseContainer } from "../isolated-local-supabase";
 
 export type ConnectedDomainUser = { id?: string; email: string; password: string; name: string };
 export type ConnectedDomainsFixtures = {
@@ -32,12 +33,15 @@ export type ConnectedDomainsFixtures = {
   };
 };
 
-const fixturePath = path.join(process.cwd(), ".data", "connected-domains-fixtures.json");
+const isolatedWorkdir = process.env.NODRIA_TEST_SUPABASE_WORKDIR ?? process.cwd();
+const fixturePath = path.join(isolatedWorkdir, ".data", "connected-domains-fixtures.json");
 const testPassword = "Nodria-Connected-Domains-2026!";
+const dbContainer = resolveIsolatedSupabaseDatabaseContainer();
+const dockerCommand = process.platform === "win32" ? "docker.exe" : "docker";
 
 function runLocalSql(sql: string) {
-  return execFileSync("docker.exe", [
-    "exec", "-i", "supabase_db_nodria-commerce", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-t", "-A",
+  return execFileSync(dockerCommand, [
+    "exec", "-i", dbContainer, "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-t", "-A",
   ], { input: sql, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
 }
 
@@ -90,10 +94,7 @@ export function createAdminClient(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
   if (!url || !key) throw new Error("Missing test-only local Supabase credentials.");
-  const parsedUrl = new URL(url);
-  if (!["127.0.0.1", "localhost", "::1"].includes(parsedUrl.hostname) || parsedUrl.port !== "56201") {
-    throw new Error("Refusing to access non-local Supabase from connected domain E2E.");
-  }
+  assertIsolatedSupabaseApiUrl(url);
   return createClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
   });
@@ -115,6 +116,14 @@ export async function loadFixtures(): Promise<ConnectedDomainsFixtures> {
 export async function writeFixtures(fixtures: ConnectedDomainsFixtures) {
   await mkdir(path.dirname(fixturePath), { recursive: true });
   await writeFile(fixturePath, JSON.stringify(fixtures, null, 2), { mode: 0o600 });
+}
+
+export async function removeFixturesFile() {
+  try {
+    await unlink(fixturePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
 }
 
 export function emptyFixtures(): ConnectedDomainsFixtures {
@@ -206,9 +215,9 @@ function insertDeliveredOrder(fixtures: ConnectedDomainsFixtures, order: Connect
 async function createCoreFixtures(admin: SupabaseClient, fixtures: ConnectedDomainsFixtures) {
   const variantResult = await admin.from("product_variants")
     .select("id, product_id, sku, title, current_price, currency, tax_rate")
-    .eq("sku", "NOD-FS-02")
+    .eq("sku", "NDR-TEL-INF-001")
     .single();
-  if (variantResult.error || !variantResult.data) throw variantResult.error ?? new Error("Seed product NOD-FS-02 is missing.");
+  if (variantResult.error || !variantResult.data) throw variantResult.error ?? new Error("Seed product NDR-TEL-INF-001 is missing.");
   const productResult = await admin.from("products").select("name, slug").eq("id", variantResult.data.product_id).single();
   if (productResult.error || !productResult.data) throw productResult.error ?? new Error("Seed product metadata is missing.");
 

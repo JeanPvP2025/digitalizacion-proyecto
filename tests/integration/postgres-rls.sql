@@ -55,23 +55,29 @@ VALUES
 
 INSERT INTO public.cart_items (cart_id, variant_id, quantity)
 SELECT '00000000-0000-4000-8000-00000000b001', id, 1
-FROM public.product_variants WHERE sku = 'NOD-LM27-4K';
+FROM public.product_variants WHERE sku = 'NDR-TEL-DIG-043';
 
 INSERT INTO public.cart_items (cart_id, variant_id, quantity)
-SELECT '00000000-0000-4000-8000-00000000b002', id, 7
-FROM public.product_variants WHERE sku = 'NOD-FS-02';
+SELECT '00000000-0000-4000-8000-00000000b002', id, 9
+FROM public.product_variants WHERE sku = 'NDR-TEL-DIG-043';
 
 CREATE TEMP TABLE nodria_qa_initial_stock ON COMMIT DROP AS
 SELECT v.sku, i.reserved
 FROM public.inventory AS i
 JOIN public.product_variants AS v ON v.id = i.variant_id
-WHERE v.sku = 'NOD-LM27-4K';
+WHERE v.sku = 'NDR-TEL-DIG-043';
 GRANT SELECT ON nodria_qa_initial_stock TO authenticated;
 
 DO $$
 BEGIN
   IF has_table_privilege('anon', 'public.quote_inquiries', 'SELECT') THEN
     RAISE EXCEPTION 'Anonymous quote role must not have SELECT privilege';
+  END IF;
+  IF has_table_privilege('anon', 'public.inventory', 'SELECT') THEN
+    RAISE EXCEPTION 'Anonymous role must not read raw inventory rows';
+  END IF;
+  IF NOT has_function_privilege('anon', 'public.get_public_catalog_availability()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'Anonymous role must use the public aggregate availability RPC';
   END IF;
   IF NOT has_column_privilege('anon', 'public.quote_inquiries', 'contact_name', 'INSERT')
      OR has_column_privilege('anon', 'public.quote_inquiries', 'status', 'INSERT') THEN
@@ -81,6 +87,14 @@ END;
 $$;
 
 SET LOCAL ROLE anon;
+
+DO $$
+DECLARE v_count integer;
+BEGIN
+  SELECT count(*) INTO v_count FROM public.get_public_catalog_availability();
+  IF v_count < 1 THEN RAISE EXCEPTION 'Anonymous storefront cannot read aggregated catalog availability'; END IF;
+END;
+$$;
 
 -- Anonymous B2B intake may insert only an opted-in new request.
 INSERT INTO public.quote_inquiries (contact_name, email, company, message, consent_to_contact)
@@ -137,7 +151,7 @@ BEGIN
      OR v_first.order_number IS DISTINCT FROM v_retry.order_number
      OR v_first.grand_total IS DISTINCT FROM v_retry.grand_total
      OR v_first.currency <> 'EUR'
-     OR v_first.grand_total <> 629.00 THEN
+     OR v_first.grand_total <> (SELECT current_price FROM public.product_variants WHERE sku = 'NDR-TEL-DIG-043') THEN
     RAISE EXCEPTION 'Checkout retry did not return the same authoritative order snapshot';
   END IF;
 
@@ -239,7 +253,7 @@ BEGIN
   FROM public.inventory AS i
   JOIN public.product_variants AS v ON v.id = i.variant_id
   JOIN pg_temp.nodria_qa_initial_stock AS baseline ON baseline.sku = v.sku
-  WHERE v.sku = 'NOD-LM27-4K';
+  WHERE v.sku = 'NDR-TEL-DIG-043';
   IF v_reserved - v_initial_reserved <> 1 THEN RAISE EXCEPTION 'Idempotent retry reserved stock more than once or failed to reserve'; END IF;
   SELECT count(*) INTO v_count FROM public.quote_inquiries;
   IF v_count <> 0 THEN RAISE EXCEPTION 'Fulfillment manager can read sales CRM inquiries'; END IF;

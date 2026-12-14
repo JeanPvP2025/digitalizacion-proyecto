@@ -1,3 +1,5 @@
+import { getRuntimeMode } from "@/lib/runtime/mode";
+
 export type ServerDataMode = "local-demo" | "supabase" | "unavailable";
 
 export type ServerDataModeEnvironment = {
@@ -23,6 +25,16 @@ export function hasSupabaseCredentials(): boolean {
 }
 
 export function getSupabaseCredentials() {
+  const runtimeMode = getRuntimeMode();
+  if (runtimeMode === "misconfigured") return null;
+  if ((runtimeMode === "lan" || runtimeMode === "local") && typeof window === "undefined") {
+    const configuredPort = Number(process.env.PORT ?? 3000);
+    const port = Number.isInteger(configuredPort) && configuredPort > 0 && configuredPort <= 65535
+      ? configuredPort
+      : 3000;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
+    return key ? { url: `http://127.0.0.1:${port}/api/supabase-local`, key } : null;
+  }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim();
   if (!url || !key) return null;

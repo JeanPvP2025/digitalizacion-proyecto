@@ -53,7 +53,7 @@ set local role authenticated;
 select lives_ok(
   $$select * from public.place_order_from_checkout(
     '94000000-0000-4000-8000-000000000101', 'fulfillment-workflow-order-001',
-    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NOD-ARC-2T'), 'quantity', 2)),
+    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NDR-TEL-DIG-041'), 'quantity', 2)),
     '{"fullName":"Cliente QA","email":"qa@nodria.test","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","countryCode":"ES"}'::jsonb,
     '{"fullName":"Cliente QA","email":"qa@nodria.test","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","countryCode":"ES"}'::jsonb
   )$$,
@@ -64,7 +64,7 @@ set local "request.jwt.claims" = '{"sub":"94000000-0000-4000-8000-000000000004",
 select lives_ok(
   $$select * from public.place_order_from_checkout(
     '94000000-0000-4000-8000-000000000102', 'fulfillment-workflow-order-002',
-    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NOD-ARC-2T'), 'quantity', 1)),
+    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NDR-TEL-DIG-041'), 'quantity', 1)),
     '{"fullName":"Cliente QA","email":"qa@nodria.test","address":"Calle de Prueba 2","postalCode":"28001","city":"Madrid","countryCode":"ES"}'::jsonb,
     '{"fullName":"Cliente QA","email":"qa@nodria.test","address":"Calle de Prueba 2","postalCode":"28001","city":"Madrid","countryCode":"ES"}'::jsonb
   )$$,
@@ -205,7 +205,7 @@ select is(
 select ok(
   not exists (
     select 1 from public.inventory i join public.product_variants v on v.id = i.variant_id
-    where v.sku = 'NOD-ARC-2T'
+    where v.sku = 'NDR-TEL-DIG-041'
       and i.reserved <> coalesce((
         select sum(ir.quantity) from public.inventory_reservations ir
         where ir.warehouse_id = i.warehouse_id and ir.variant_id = i.variant_id

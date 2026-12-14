@@ -6,7 +6,7 @@ NODRIA is a fictional Spanish technology retailer built as an academic full-stac
 
 ## Current state
 
-The app is deployed from `main` to Vercel Production at <https://nodria-academico.vercel.app>. The former `nodria-staging.vercel.app` address permanently redirects to the final domain. The storefront includes catalogue discovery, search, product pages, guides/blog, PC Builder, and connected customer, B2B and operational flows. The hosted catalog is visibly incomplete: the current public site shows 44 products across 3 brands and 4–5 PC Builder choices per class, while the intended dataset has 8 per class. Local database/RLS/Auth integration suites cover checkout, inventory, support/RMA, CRM/B2B and staff permissions. Hosted Supabase Auth, migration state and RLS still need verification from an account with access to the configured Supabase project before the release can be certified end to end. This remains an academic demo: all commercial data is fictional and no money is processed. See [current status](./docs/STATUS.md), [production runbook](./docs/PRODUCTION_RUNBOOK.md) and [security limits](./docs/SECURITY.md).
+The project targets three execution modes: hosted online, a central multi-user LAN server, and one-computer local use. The portable Windows path contains a standalone build, PostgreSQL/PostgREST runtime, same-origin gateway, first-admin flow, persistent account files, checksummed backup and controlled restore. Vercel is the current online host at <https://nodria-academico.vercel.app>; public GET routes and Supabase-backed search previously returned HTTP 200, but authenticated workflows and current remote schema compatibility remain unverified. The former Netlify project was deleted on 2026-12-12. Candidate ZIP v78 and its exact report/checksum are in `dist/`; its isolated local suite passed, but the WSL2 storefront request timed out when the Windows firewall had a matching Caddy `Block` rule. ZIP v77 passed the full WSL2 virtual-client flow; neither result is physical LAN acceptance. The firewall was not changed. Physical LAN, clean Windows, blocked-Internet and production acceptance remain pending. NODRIA is an academic demo: products, stock, customers, orders, reviews and payment outcomes are fictional; no money is processed. The current source branch has not been deployed to Vercel Production. See [current status](./docs/STATUS.md), [production runbook](./docs/PRODUCTION_RUNBOOK.md), [portable status](./docs/PORTABLE_EDITION.md) and [mode audit log](./docs/LAN_MODE_EXECUTION.md).
 
 ## Local setup
 
@@ -30,9 +30,15 @@ pnpm dev
 pnpm lint
 pnpm build
 pnpm start
+pnpm portable:runtime
+pnpm portable:build
+pnpm portable:package
+pnpm portable:test
 ```
 
-Quality gates are available through `pnpm test` and `pnpm test:e2e`. At the latest verified run, 288 Vitest and 39 Node tests passed; Playwright passed 19/19 demo/UX scenarios. Separate runners cover connected Supabase checkout, B2B, customer, support/RMA and staff workflows against an isolated local Supabase stack. Hosted Auth, RLS and writes still require the manual release checks in the [production runbook](./docs/PRODUCTION_RUNBOOK.md).
+On 2026-12-14, current source checks passed: TypeScript, ESLint, 389 Vitest cases in 52 files, 35 Node tests, the full dependency audit, a Next.js 16.5.1 production build (42 routes), and demo Playwright (19/19). PowerShell parsing passed for 13 files; Node syntax passed for 19 scripts. Playwright still reports the B2B hydration mismatch `caret-color: transparent`, not found in application source and not yet attributed. ZIP v78 is [NODRIA-Portable-LAN-20261214-v78.zip](./dist/NODRIA-Portable-LAN-20261214-v78.zip), 195,235,511 bytes, SHA-256 `13eb822dd94baab40a0b6a9855485d6b52a4d801aecd7e6a100dad97dda53753`. Its local exact-ZIP suite passed; the WSL2 request timed out because the test host had an inbound Caddy `Block` rule. ZIP v77 passed a full WSL2 virtual-client flow, but this does not substitute for an external device. No firewall setting changed. Windows-clean, physical LAN/mobile, Internet-disabled, real SCM, load and authenticated online acceptance remain unverified. NODRIA is not certified for production. See [functional parity matrix](./docs/FUNCTIONAL_PARITY_MATRIX.md), [execution log](./docs/LAN_MODE_EXECUTION.md) and [production runbook](./docs/PRODUCTION_RUNBOOK.md).
+
+For Windows portable setup, see [server administration](./docs/portable/MANUAL-SERVIDOR.md), [user access](./docs/portable/MANUAL-USUARIO.md), [security limits](./docs/portable/SEGURIDAD.md), [requirements](./docs/portable/REQUISITOS.md) and [troubleshooting](./docs/portable/SOLUCION-DE-PROBLEMAS.md).
 
 ## Shared context for contributors
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { consolidateCheckoutItems, CheckoutCartError, resolveCheckoutCartItems, type CheckoutVariantRow } from "@/lib/commerce/cart";
 import { checkoutItemSelectorError, checkoutRequestSchema, type CheckoutPaymentStatus, type CheckoutRequest } from "@/lib/commerce/contracts";
 import { getCheckoutMode } from "@/lib/commerce/mode";
+import { shouldUseSecureCookies } from "@/lib/runtime/mode";
 import { demoProducts } from "@/lib/catalog";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
 import { DemoOrderIdempotencyConflict, persistDemoOrder, type DemoOrderRecord } from "@/lib/server/demo-orders";
@@ -149,35 +150,10 @@ async function loadSellableCheckoutVariants(
   return [...sellableVariants.values()];
 }
 
-async function getOrCreateActiveCart(supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>, userId: string) {
-  const findCart = async () => {
-    const { data, error } = await supabase.from("carts")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("status", "active")
-      .maybeSingle();
-    if (error) throw error;
-    if (!data) return null;
-    const id = cartIdSchema.parse(data.id);
-    return { id };
-  };
-
-  const existing = await findCart();
-  if (existing) return existing;
-
-  const { data, error } = await supabase.from("carts")
-    .insert({ user_id: userId, status: "active", currency: "EUR" })
-    .select("id")
-    .single();
-  if (!error && data) return { id: cartIdSchema.parse(data.id) };
-
-  // A parallel checkout may win the partial unique index for one active cart per user.
-  if (error?.code === "23505") {
-    const racedCart = await findCart();
-    if (racedCart) return racedCart;
-  }
+async function getOrCreateActiveCart(supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>) {
+  const { data, error } = await supabase.rpc("get_or_create_my_cart");
   if (error) throw error;
-  throw new Error("Supabase did not return the created cart.");
+  return { id: cartIdSchema.parse(data) };
 }
 
 async function resolveConnectedPayment(
@@ -303,7 +279,7 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
       return supabaseOrderResponse(existingOrder, checkout.idempotencyKey, paymentStatus, 200);
     }
 
-    const cart = await getOrCreateActiveCart(supabase, userId);
+    const cart = await getOrCreateActiveCart(supabase);
     const { data: rpcData, error: rpcError } = await supabase.rpc("place_order_from_checkout", {
       p_cart_id: cart.id,
       p_idempotency_key: checkout.idempotencyKey,
@@ -474,7 +450,12 @@ async function createDemoOrder(checkout: DemoRequestWithRequest) {
         sameSite: "lax",
         path: "/",
         maxAge: 86400 * 30,
-        secure: process.env.NODE_ENV === "production",
+        secure: shouldUseSecureCookies({
+          portableRuntime: process.env.NODRIA_PORTABLE_RUNTIME,
+          networkMode: process.env.NODRIA_NETWORK_MODE,
+          nodeEnvironment: process.env.NODE_ENV,
+          secureCookies: process.env.NODRIA_SECURE_COOKIES,
+        }),
       });
       response.cookies.delete("nodria_demo_email");
       response.cookies.delete("nodria_demo_name");

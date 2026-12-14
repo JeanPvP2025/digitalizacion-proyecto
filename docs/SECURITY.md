@@ -35,7 +35,7 @@ Estado base **2026-10-12**, con cambio de catálogo documentado el 2026-10-13. L
 
 - `pwsh -File tests/integration/auth-boundaries/run-local.ps1`: **78 probes HTTP, 0 fallos**, con JWT emitidos por GoTrue y consultas PostgREST. Incluye anon, customer A/B, B2B admin/buyer, catalog, support, sales, fulfillment, superadmin, aislamiento de objetos, roles, RPCs, modo demo y scan de secreto cliente.
 - `tests/integration/postgres-rls.sql`, `tests/integration/security/postgres-object-isolation.sql`, role-action matrix, auth escalation, Support/RMA y movimientos de inventario: pasan con fixtures en transacciones revertidas.
-- En la integración de profundidad: `pnpm dlx supabase@latest test db --local tests/database` pasó 183 aserciones; `pnpm dlx supabase@latest db lint --local --schema public,private --level error --fail-on error` sin errores.
+- En la integración de profundidad: `pnpm exec supabase test db --local tests/database` pasó 183 aserciones; `pnpm exec supabase db lint --local --schema public,private --level error --fail-on error` sin errores.
 - `tests/integration/support-flow/return-inspection.sql`: actor support/cliente denegado; almacén prueba cantidades, restock/desecho, conflicto/replay de idempotencia, unicidad de disposición, cierre y timeline.
 - `tests/integration/b2b-connected/run.ps1`: el runner aislado valida pago B2B aprobado/rechazado, replay, clave con resultado distinto, buyer denegado, auditoría y liberación de reserva.
 - `tests/e2e/checkout-connected/run.ps1`: 4/4 con sesión browser GoTrue/PostgREST; aprueba, rechaza, reintenta tras refresh, rechaza payload con clave repetida y evita doble reserva bajo concurrencia.

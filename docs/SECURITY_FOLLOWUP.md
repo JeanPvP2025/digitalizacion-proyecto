@@ -13,18 +13,16 @@ No se confirmó un bypass de autenticación Critical/High. Sí se corrigieron l�
 | SEC-03: nota `organization` visible a sales antes del claim | P2 | Reproducido al probar actividades de presupuestos no asignados. `20261007114945_limit_sales_queue_activity_visibility.sql` restringe la cola a `visibility='internal'`; después del claim ventas puede trabajar el presupuesto según su rol. | ✅ Corregido y probado |
 | SEC-02: policy de pagos incluía sales pero nested order RLS lo bloqueaba | P3 | Policy simplificada en `20261007114945_limit_sales_queue_activity_visibility.sql`: solo cliente dueño, fulfillment y superadmin. Se prueba con una fila de pago real sintética. | ✅ Corregido y probado |
 
-## Reproducción local
+## Evidencia histórica
 
-```powershell
-pnpm dlx supabase@latest db reset --local --yes
-pnpm dlx supabase@latest test db --local tests/database tests/integration/commerce/checkout-flow.sql
-Get-Content tests\integration\postgres-rls.sql -Raw | docker exec -i supabase_db_nodria-commerce psql -U postgres -d postgres -v ON_ERROR_STOP=1
-Get-Content tests\integration\security\postgres-object-isolation.sql -Raw | docker exec -i supabase_db_nodria-commerce psql -U postgres -d postgres -v ON_ERROR_STOP=1
-Get-Content tests\integration\support-rma\postgres.sql -Raw | docker exec -i supabase_db_nodria-commerce psql -U postgres -d postgres -v ON_ERROR_STOP=1
-pnpm dlx supabase@latest db lint --local --fail-on error
-```
+En el corte del 7 de octubre de 2026 se registraron 156 aserciones pgTAP,
+gates runtime y DB lint satisfactorios. Los comandos antiguos que reseteaban el
+proyecto compartido o fijaban el contenedor supabase_db_nodria-commerce se
+retiraron: no son instrucciones seguras para repetir la evidencia.
 
-Resultado: 156 pgTAP aserciones; RLS, aislamiento, pago, membership-RPC, CRM activity y RMA SQL pasan; fixtures revertidas; DB lint limpio.
+Para repetirlos, usa una copia desechable bajo %TEMP% con un project id nodria-qa
+único según tests/integration/README.md. Docker no estaba disponible en la
+revisión del 12 de diciembre de 2026, por lo que estos gates no se repitieron.
 
 ## Límite de alcance de ventas
 

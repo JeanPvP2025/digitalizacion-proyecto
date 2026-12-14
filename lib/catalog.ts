@@ -1,4 +1,4 @@
-import telecomData from "./catalog-data/telecom-products.json";
+import telecomData from "./catalog-data/telecom-products.json" with { type: "json" };
 
 export type ProductCategory =
   | "Técnicas y procesos en infraestructuras de telecomunicaciones"

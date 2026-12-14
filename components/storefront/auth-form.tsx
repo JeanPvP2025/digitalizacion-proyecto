@@ -22,6 +22,7 @@ type AuthFormProps = {
 };
 
 export function AuthForm({ demoMode, redirectTo, preserveRequestedDestination, initialMode, initialError, initialMessage }: AuthFormProps) {
+  const isPortable = process.env.NEXT_PUBLIC_PORTABLE_EDITION === "true";
   const router = useRouter();
   const searchParams = useSearchParams();
   const [mode, setMode] = useState<Mode>(initialMode);
@@ -81,15 +82,16 @@ export function AuthForm({ demoMode, redirectTo, preserveRequestedDestination, i
 
       if (mode === "signup") {
         const name = String(data.get("fullName") ?? "").trim();
+        const bootstrapCode = isPortable ? String(data.get("bootstrapCode") ?? "").trim() : "";
         const { data: result, error: authError } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { full_name: name } },
+          options: { data: { full_name: name, ...(bootstrapCode ? { bootstrap_code: bootstrapCode } : {}) } },
         });
         if (authError) throw authError;
 
         if (result.session) {
-          router.replace(getSafeRedirectPath(redirectTo));
+          router.replace(getSafeRedirectPath(bootstrapCode ? "/backoffice" : redirectTo));
         } else if (result.user) {
           setMessage("Si este correo no estaba registrado, recibirás un mensaje de confirmación para activar tu cuenta. Si ya tenías cuenta, puedes iniciar sesión o recuperar tu contraseña.");
         } else {
@@ -160,8 +162,10 @@ export function AuthForm({ demoMode, redirectTo, preserveRequestedDestination, i
             <h1 id="auth-title">{title}</h1>
             <p>{mode === "signin"
               ? "Continúa donde lo dejaste."
-              : mode === "signup"
-                ? "Crea tu cuenta y reúne aquí tus pedidos y equipos. Se activa al instante; no enviaremos correos."
+                : mode === "signup"
+                  ? isPortable
+                    ? "Crea tu cuenta local y reúne aquí tus pedidos y equipos. La contraseña se guarda en el servidor de esta instalación."
+                    : "Crea tu cuenta y reúne aquí tus pedidos y equipos. El servicio puede solicitar confirmación por correo."
                 : "Elige una contraseña nueva para tu cuenta."}</p>
           </div>
 
@@ -182,6 +186,7 @@ export function AuthForm({ demoMode, redirectTo, preserveRequestedDestination, i
               )}
               <form className={styles.form} onSubmit={submit} aria-busy={busy}>
                 {mode === "signup" && <div className={styles.field}><label htmlFor="auth-name">Nombre completo</label><div className={styles.inputWrap}><UserRound aria-hidden="true" size={17} /><input id="auth-name" name="fullName" autoComplete="name" maxLength={120} minLength={2} placeholder="Cómo te llamas" required /></div></div>}
+                {mode === "signup" && isPortable && <div className={styles.field}><label htmlFor="auth-bootstrap-code">Código de instalación <span>(primer administrador)</span></label><div className={styles.inputWrap}><KeyRound aria-hidden="true" size={17} /><input id="auth-bootstrap-code" name="bootstrapCode" type="password" autoComplete="off" maxLength={256} placeholder="Solo lo necesita quien administra" /></div><small>El código se muestra en el equipo servidor durante la configuración inicial.</small></div>}
                 {mode !== "update" && <div className={styles.field}><label htmlFor="auth-email">Correo electrónico</label><div className={styles.inputWrap}><Mail aria-hidden="true" size={17} /><input id="auth-email" name="email" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} maxLength={254} placeholder="nombre@correo.com" required /></div></div>}
                 <div className={styles.field}><label htmlFor="auth-password">{mode === "update" ? "Nueva contraseña" : "Contraseña"}</label><div className={styles.inputWrap}><KeyRound aria-hidden="true" size={17} /><input id="auth-password" name="password" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={mode === "signin" ? undefined : 8} maxLength={mode === "signin" ? undefined : 72} placeholder={mode === "signin" ? "Tu contraseña" : "Mínimo 8 caracteres"} required /></div>{mode !== "signin" && <small>Usa al menos 8 caracteres.</small>}</div>
                 {error && <p className={styles.messageError} role="alert">{error}</p>}
@@ -194,7 +199,9 @@ export function AuthForm({ demoMode, redirectTo, preserveRequestedDestination, i
                 </button>
               </form>
               <div className={styles.formLinks}>
-                {mode === "signin" && <p className={styles.privacy}>Si olvidas tu contraseña, contacta con la administración de la demo. Esta web no envía correos de recuperación.</p>}
+                {mode === "signin" && <p className={styles.privacy}>{isPortable
+                  ? "Si no recuerdas la contraseña, la persona operadora del servidor puede restablecerla desde la herramienta local. La operación se audita y revoca tus sesiones; no envíes la nueva contraseña por correo o mensajería."
+                  : "Si olvidas tu contraseña, contacta con la administración de la demo. Esta web no envía correos de recuperación."}</p>}
                 {mode === "update" && <button disabled={busy} type="button" onClick={() => changeMode("signin")}>Volver a iniciar sesión</button>}
                 <span>{mode === "signup" ? "¿Ya tienes una cuenta?" : mode === "signin" ? "¿Primera vez aquí?" : ""} {(mode === "signin" || mode === "signup") && <button disabled={busy} type="button" onClick={() => changeMode(mode === "signin" ? "signup" : "signin")}>{mode === "signin" ? "Crea tu cuenta" : "Inicia sesión"}</button>}</span>
               </div>

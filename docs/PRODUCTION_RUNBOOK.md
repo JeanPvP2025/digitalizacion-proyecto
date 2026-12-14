@@ -1,5 +1,7 @@
 # Runbook de la tienda de demostración NODRIA
 
+> **Estado del hosting actualizado 2026-12-12:** Vercel `nodria-academico` en `https://nodria-academico.vercel.app` sirve Production desde `main`; deployment `dpl_8j3av8XsnmeGaT8upD9QCU7nsW8F` está `READY`. El smoke público verificó HTTP 200 en inicio, catálogo, acceso, configurador, checkout, landing de empresas, búsqueda Supabase (4 resultados), robots y sitemap. El proyecto Netlify anterior fue eliminado; su URL responde “Site not found”. `NEXT_PUBLIC_SITE_URL` de Production apunta al dominio canónico de Vercel. No se hicieron migraciones ni escrituras en Supabase; Auth real, permisos/RLS, Storage y checkout autenticado siguen pendientes de aceptación remota.
+
 ## Alcance
 
 NODRIA es una tienda académica ficticia con catálogo, carrito y pedidos internos. Los precios/modelos/fotos corresponden a productos reales; stock, cuentas, pedidos y reseñas son datos de demostración. El checkout aprueba automáticamente una pasarela ficticia, sin cargos, tarjetas ni envíos. Vercel Production usa `https://nodria-academico.vercel.app`.

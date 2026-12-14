@@ -1,5 +1,5 @@
 -- Run after a clean local reset with:
--- pnpm dlx supabase@latest test db --local tests/database
+-- pnpm exec supabase test db --local tests/database
 create extension if not exists pgtap with schema extensions;
 
 begin;

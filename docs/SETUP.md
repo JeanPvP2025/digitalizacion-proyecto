@@ -4,7 +4,7 @@ Guía actualizada el **2026-10-13**. NODRIA es una tienda académica propia con 
 
 ## Requisitos
 
-- Node.js compatible con Next.js 16. El repositorio se verificó con Node `v24.14.0`.
+- Node.js compatible con Next.js 16. El runtime portable incluido está fijado a Node `v24.22.3`; el entorno de desarrollo se verifica por separado.
 - Corepack y pnpm `10.32.1` (declarado en `package.json`).
 - Docker Desktop solo para ejecutar Supabase local.
 
@@ -46,8 +46,8 @@ Usa esta opción para el catálogo persistido en PostgreSQL, las mutaciones aute
 Desde la raíz del repositorio:
 
 ```powershell
-pnpm dlx supabase@latest start
-pnpm dlx supabase@latest status
+pnpm exec supabase start
+pnpm exec supabase status
 ```
 
 `start` aplica las migraciones y el seed configurado. Copia del resultado local la URL API, la clave **publishable** y la clave **secret**. Crea `.env.local` a partir de `.env.example` y configúralo así, reemplazando los marcadores por los valores que imprimió el CLI:
@@ -80,7 +80,7 @@ Para presentar rutas internas con cuentas por rol, crea primero desde `/acceso` 
 pwsh -File scripts/demo/assign-staff-roles.ps1
 ```
 
-El script pide el correo asociado a `super_admin`, `catalog_manager`, `support_agent`, `sales_manager` y `fulfillment_manager`; valida que cada cuenta exista y que `.env.local` coincida con el proyecto Supabase local activo. Solo acepta loopback, no imprime claves y no crea ni conserva contraseñas. Cada usuario mantiene su propio acceso. El reset local elimina usuarios y grants; vuelve a crear las cuentas y asignar los roles cuando quieras una demo limpia.
+El script pide el correo asociado a `super_admin`, `catalog_manager`, `support_agent`, `sales_manager` y `fulfillment_manager`; valida que cada cuenta exista y que `.env.local` coincida con el proyecto activo. Por seguridad, solo admite una copia desechable bajo `%TEMP%` con `project_id` único `nodria-qa-<8-hex-id>`; no lo ejecutes sobre el checkout normal ni una base local que contenga información que quieras conservar. Solo acepta loopback, no imprime claves y no crea ni conserva contraseñas.
 
 Esta opción sigue siendo una instalación local de desarrollo. Las pruebas de base y de rutas no son un E2E de navegador conectado ni certifican un despliegue remoto.
 
@@ -107,7 +107,7 @@ Luego, en el navegador, borra los datos del sitio de `localhost:3000` o usa una 
 Este comando destruye y recrea **la base Supabase local de este proyecto**, incluidos los usuarios Auth creados localmente, y vuelve a aplicar migraciones y seed:
 
 ```powershell
-pnpm dlx supabase@latest db reset --local --yes
+pnpm exec supabase db reset --local --yes
 ```
 
 No uses `--linked` ni `db push` para restablecer la demo; no ejecutes el reset contra un proyecto remoto. Tras el reset, vuelve a crear la cuenta Auth local desde `/acceso` y limpia el almacenamiento del navegador si necesitas una sesión o carrito nuevos.
@@ -131,7 +131,7 @@ La suite Playwright levanta Next.js en `127.0.0.1:4317` con `DEMO_MODE=true`, cr
 | Una foto del catálogo no carga | Confirma conexión a Internet y revisa en el navegador la URL `img.pccomponentes.com`/`thumb.pccomponentes.com` de la ficha. El modo local usa las fotos originales externas; no sustituye silenciosamente una imagen rota por una foto genérica. |
 | `/acceso` no puede iniciar sesión o el portal pide acceso | Auth no existe en Demo Mode. En modo conectado, confirma que Docker y Supabase local siguen activos, que `.env.local` apunta a las claves del proyecto local y que la cuenta se registró después del último reset. |
 | Checkout conectado crea el pedido pero no confirma el resultado simulado | Confirma que `.env.local` contiene `SUPABASE_SECRET_KEY` local, sin prefijo `NEXT_PUBLIC_`, y reinicia `pnpm dev` tras editar variables. No sustituyas la clave por una de producción. |
-| Catálogo conectado aparece vacío o falla | Consulta la terminal de Supabase y la de Next.js. No se usa el catálogo de fixtures como fallback en modo conectado. En Supabase local, aplica `pnpm dlx supabase@latest db reset --local --yes` y revisa que las migraciones/seed terminen correctamente. |
+| Catálogo conectado aparece vacío o falla | Consulta la terminal de Supabase y la de Next.js. No se usa el catálogo de fixtures como fallback en modo conectado. En Supabase local, aplica `pnpm exec supabase db reset --local --yes` y revisa que las migraciones/seed terminen correctamente. |
 | Playwright dice que `127.0.0.1:4317` está en uso | Cierra únicamente el servidor Next.js o Playwright que tú hayas iniciado en ese puerto y repite el comando. No termines procesos que no reconozcas. |
 | No cargan imágenes remotas | Puede faltar acceso a Internet para las imágenes de muestra. Continúa con nombres y precios; no afecta a los formularios ni a los datos de la demo. |
 | La confirmación de un formulario no aparece | Revisa el error mostrado y la terminal de `pnpm dev`. No repitas envíos en bucle: los endpoints aplican límites por minuto. Comprueba el modo activo y, si es una demo de archivos, revisa que `.data` pueda escribirse. |

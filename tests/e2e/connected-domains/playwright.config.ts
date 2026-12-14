@@ -14,7 +14,7 @@ if (!process.env.SUPABASE_SERVICE_ROLE_KEY && !process.env.SUPABASE_SECRET_KEY) 
 export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.ts",
-  outputDir: path.join(process.cwd(), ".data", "connected-domains-playwright-results"),
+  outputDir: path.join(process.env.NODRIA_TEST_SUPABASE_WORKDIR ?? process.cwd(), ".data", "connected-domains-playwright-results"),
   globalSetup: "./global-setup.ts",
   globalTeardown: "./global-teardown.ts",
   fullyParallel: false,

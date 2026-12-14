@@ -1,5 +1,5 @@
--- Run after `pnpm dlx supabase@latest db reset` with:
--- pnpm dlx supabase@latest test db --local tests/integration/commerce/checkout-flow.sql
+-- Run after `pnpm exec supabase db reset` with:
+-- pnpm exec supabase test db --local tests/integration/commerce/checkout-flow.sql
 create extension if not exists pgtap with schema extensions;
 
 begin;
@@ -37,7 +37,7 @@ set local role authenticated;
 select throws_ok(
   $$select * from public.place_order_from_checkout(
     '90000000-0000-0000-0000-000000000101', 'checkout-flow-address-invalid',
-    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NOD-ARC-2T'), 'quantity', 2)),
+    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NDR-TEL-DIG-041'), 'quantity', 2)),
     '{"fullName":"Cliente QA"}'::jsonb,
     '{"fullName":"Cliente QA","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","countryCode":"ES"}'::jsonb
   )$$,
@@ -47,7 +47,7 @@ select throws_ok(
 select lives_ok(
   $$select * from public.place_order_from_checkout(
     '90000000-0000-0000-0000-000000000101', 'checkout-flow-order-001',
-    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NOD-ARC-2T'), 'quantity', 2)),
+    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NDR-TEL-DIG-041'), 'quantity', 2)),
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb,
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb
   )$$,
@@ -64,7 +64,7 @@ set local role authenticated;
 select lives_ok(
   $$select * from public.place_order_from_checkout(
     '90000000-0000-0000-0000-000000000101', 'checkout-flow-order-001',
-    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NOD-ARC-2T'), 'quantity', 2)),
+    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NDR-TEL-DIG-041'), 'quantity', 2)),
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb,
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb
   )$$,
@@ -81,7 +81,7 @@ set local role authenticated;
 select throws_ok(
   $$select * from public.place_order_from_checkout(
     '90000000-0000-0000-0000-000000000101', 'checkout-flow-order-001',
-    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NOD-ARC-2T'), 'quantity', 2)),
+    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NDR-TEL-DIG-041'), 'quantity', 2)),
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Avenida Diferente 22","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb,
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Avenida Diferente 22","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb
   )$$,
@@ -97,7 +97,7 @@ set local role authenticated;
 select throws_ok(
   $$select * from public.place_order_from_checkout(
     '90000000-0000-0000-0000-000000000102', 'checkout-flow-order-001',
-    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NOD-ARC-2T'), 'quantity', 1)),
+    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NDR-TEL-DIG-041'), 'quantity', 1)),
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb,
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb
   )$$,
@@ -221,7 +221,7 @@ set local role authenticated;
 select lives_ok(
   $$select * from public.place_order_from_checkout(
     '90000000-0000-0000-0000-000000000102', 'checkout-flow-order-002',
-    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NOD-ARC-2T'), 'quantity', 1)),
+    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NDR-TEL-DIG-041'), 'quantity', 1)),
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb,
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb
   )$$,
@@ -271,7 +271,7 @@ set local role authenticated;
 select lives_ok(
   $$select * from public.place_order_from_checkout(
     '90000000-0000-0000-0000-000000000103', 'checkout-flow-order-003',
-    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NOD-ARC-2T'), 'quantity', 1)),
+    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NDR-TEL-DIG-041'), 'quantity', 1)),
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb,
     '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb
   )$$,

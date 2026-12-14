@@ -1,5 +1,71 @@
 # Workstreams
 
+## Revalidación local, WSL2 y smoke online — 2026-12-14
+
+| Responsable | Slice | Ownership | Dependencias | Estado |
+|---|---|---|---|---|
+| Tech Lead / Checkout | Recuperación segura cuando se pierde la respuesta de creación de pedido | `components/storefront/checkout-form.tsx`, E2E connected checkout | Clave idempotente y validación de servidor | ✅ E2E conectado 4/4 + repetición focalizada: payload distinto conserva clave, `sessionStorage` no contiene PII/hash y no duplica pedidos |
+| Tech Lead / QA | Reejecutar gates de fuente y pruebas específicas del empaquetador | `pnpm test`, TypeScript, ESLint y audit | Node/pnpm fijados | ✅ 389 Vitest + 34 Node; TypeScript, ESLint y `pnpm audit --prod` pasan |
+| Tech Lead / Release | Compilar, empaquetar y probar el ZIP portable exacto | `.next-portable-v66`, `scripts/portable/**`, `dist/*v66*`, `dist/*v67*` | Runtime Windows firmado y extracción aislada | ✅ v66 y repaquete documental v67 exactos pasaron Windows local y cliente WSL2; doble serialización, sidecars e informes |
+| Tech Lead / Vercel | Repetir smoke público sin mutaciones | Vercel `nodria-academico` | Acceso HTTP público | ✅ GET a 6 rutas HTTP 200; deployment permanece `b44de1c`; búsqueda Supabase total 4 |
+| Project owner / Supabase | Reconciliar esquema remoto, migraciones y Auth/Storage sin poner datos existentes en riesgo | Supabase alojado | Backup, ledger fiable y entorno de prueba aislado | ⏳ Sin SQL ni escrituras remotas; no publicar frontend local hasta validar compatibilidad |
+| Project owner / QA | Aceptación final física y de producción | LAN física, Windows limpio, HTTPS, bloqueo Internet, carga | Hardware y entorno aislado confiable | ⏳ WSL2 virtual pasó; no equivale a aceptación física ni offline real |
+
+## Trazabilidad y empaquetado reproducible v66 — 2026-12-14
+
+| Responsable | Slice | Ownership | Dependencias | Estado |
+|---|---|---|---|---|
+| Tech Lead / Release | Inventariar dependencias/licencias sin filtrar rutas locales; registrar commit, árbol de app y validar serialización repetida | `scripts/portable/package-metadata.mjs`, `zip-normalizer.mjs`, `package-portable.mjs`, pruebas asociadas | `pnpm licenses`, bsdtar de Windows, runtimes con hash | ✅ 80 dependencias de producción; 83 textos encontrados; el mismo staging genera dos ZIP con tamaño/SHA coincidentes; 5+1 pruebas unitarias |
+| Project owner / Legal | Elegir licencia del producto y revisar términos de runtime/recursos | `docs/portable/LICENSING.md`, activos empaquetados | Decisión de titular y textos oficiales | ⏳ Licencia NODRIA no declarada; Node.js/PostgREST y procedencia de recursos visuales siguen pendientes |
+
+## Cierre de exposición de inventario y revalidación aislada — 2026-12-14
+
+| Responsable | Slice | Ownership | Dependencias | Estado |
+|---|---|---|---|---|
+| Tech Lead / DB | Retirar lectura anónima de filas físicas de inventario; preservar solo disponibilidad agregada para storefront/PC Builder y RLS de staff | `supabase/migrations/20261214100000_restrict_public_inventory_access.sql`, `lib/pc-builder/catalog.ts`, RLS/SQL tests, docs | PostgreSQL efímero con `nodria-qa` único; no aplicar remoto sin reconciliar historial | ✅ Migración aplicada en 36-migration sandbox; 305 pgTAP, 11 SQL planos, concurrencia RMA y DB lint pasan; build/tests web pasan; ZIP v61 exacto validado |
+| Tech Lead / QA | Revalidar la regresión del catálogo tras retirar el SELECT directo de inventario | `tests/integration/pc-builder/catalog.test.ts`, `tests/integration/postgres-rls.sql` | La RPC agregada existe y está limitada por SQL fijo | ✅ 4/4 unitarias y gate RLS local; sin deploy remoto |
+| Project owner / Supabase | Reconciliar esquema/historial existente y autorizar un entorno online de pruebas para validar esta migración | Proyecto Supabase alojado; backup/restauración y ledger real | La base remota contiene datos, declara cero migraciones y aún carece de tablas de preferencias/archivos | ⏳ Sin mutaciones ni pruebas de escritura remotas |
+
+## Cierre de migración Vercel y entrega portable — 2026-12-12
+
+| Responsable | Slice | Ownership | Dependencias | Estado |
+|---|---|---|---|---|
+| Tech Lead | Auditar cambios locales, ejecutar gates finales y preparar release portable nueva desde el árbol final | código, tests, empaquetador, documentación y `dist/` | Árbol de trabajo ya estaba sucio; v49 exacta conserva evidencia anterior | ✅ v52 canónica generada con la documentación de v51 incluida; ambas versiones pasaron la suite exacta |
+| Tech Lead / Vercel | Verificar y publicar el host canónico en `main` | Vercel `nodria-academico`, deployment `dpl_8j3av8XsnmeGaT8upD9QCU7nsW8F` | Producción online lee Supabase remoto; no hay autorización para mutar esquema/datos | ✅ Rutas públicas y búsqueda Supabase HTTP 200; flujos autenticados/RLS/Storage no certificados |
+| Tech Lead / Netlify | Retirar el sitio legado `nodria-academico` | Netlify site `f5d5f1f5-d356-4e04-8128-a573b059dd55` | API MCP sin operación delete; borrado hecho en la sesión autenticada del propietario | ✅ Ya no aparece en los proyectos del equipo; el dominio antiguo muestra “Site not found” |
+| Project owner / Supabase | Proveer entorno de staging desechable si los flujos online exigen validar escrituras/esquema | Supabase staging aislado | El staging conocido contiene datos y no se usará como sandbox | ⏳ Sin mutaciones; Production SQL fuera de alcance |
+
+## Fiabilidad del lifecycle portable — 2026-12-03
+
+| Responsable | Slice | Ownership | Dependencias | Estado |
+|---|---|---|---|---|
+| Tech Lead | Eliminar resets espurios del cliente de pruebas tras la pausa de diagnóstico y verificar el ZIP exacto | `scripts/portable/portable-test-suite.mjs`, `docs/STATUS.md`, `docs/TESTING.md`, `docs/DECISIONS.md` | ZIP v45 preservado; PostgreSQL del runner es efímero | ✅ `Connection: close`, body de health consumido/validado; suite completa v45 y v46 exactas terminaron con código 0. No modifica la aplicación ni demuestra LAN física |
+
+## Revalidación DI y correcciones de catálogo/auditoría — 2026-12-03
+
+| Responsable | Slice | Ownership | Dependencias | Estado |
+|---|---|---|---|---|
+| Tech Lead | Revalidar DI-01–DI-11; cerrar ciclos de categorías, detectar omisiones del seed y registrar cambios sensibles | `20261203120000_guard_catalog_category_cycles.sql`, `20261203130000_audit_sensitive_domain_changes.sql`, `supabase/seed.sql`, `tests/database/**`, gateway portable y docs | PostgreSQL efímero del runner; sin staging ni producción | 🚧 v42 exacto pasó 35 migraciones, tests SQL de ciclo/auditoría, seed y suite portable. Se corrigió el readiness HTTP falso detectado por v41; pgTAP histórico y flujos de negocio amplios pendientes |
+| Tech Lead / Vercel | Identificar el proyecto Vercel asociado y validar su host público | Cuenta `lopezjuarezespacio`, team `prueba`, repo/branch y variables | Registro histórico anterior a 2026-12-12 | ✅ Proyecto `nodria-academico` localizado; deployment `dpl_8j3av8XsnmeGaT8upD9QCU7nsW8F` y búsqueda pública HTTP 200. Auth/RLS remota pendiente |
+| Project owner / Supabase | Reconciliar schema/historial de `nodria-staging` y proporcionar instancia limpia para validar migraciones nuevas | Staging aislado con ledger reproducible | El staging existente contiene cuentas/pedidos y carece de tablas actuales; no ejecutar reset ni pruebas mutables | ⏳ Sin mutaciones; staging aislado pendiente |
+
+## Corrección checkout y diagnóstico LAN — 2026-12-03
+
+| Responsable | Slice | Ownership | Dependencias | Estado |
+|---|---|---|---|---|
+| Tech Lead | Corregir `private.place_order` contra el esquema real y probar concurrencia de última unidad, retries, líneas e IVA | `supabase/migrations/20261203100000_fix_checkout_order_item_schema.sql`, `scripts/portable/portable-test-suite.mjs`, `docs/STATUS.md`, `TESTING.md`, `FUNCTIONAL_PARITY_MATRIX.md` | PostgreSQL descartable incluido en el runner; no mutar Supabase staging | ✅ ZIP v35 exacto aplicó 33 migraciones y pasó backend/backup/restore; migración remota y checkout visual no verificados |
+| Tech Lead | Diagnosticar reglas LAN sin cambiar firewall ni confundir coincidencia con política efectiva | `scripts/portable/Diagnostico-LAN-NODRIA.ps1`, `Firewall-Rule-Assessment.psm1`, fixtures, `docs/LAN_MODE_EXECUTION.md` | WSL2 v37 expira; perfil de vEthernet no devuelto por `Get-NetConnectionProfile` | 🚧 Fixtures/parser y ZIP exactos v38/v39 (suites locales completas) pasan; WSL2 detecta Block TCP/Public configurado pero la coincidencia efectiva sigue desconocida. LAN física pendiente; no repetir red ni cambiar reglas en este equipo |
+| Project owner / Vercel | Identificar team/proyecto que sirve el dominio público y habilitar lectura de deployment settings/logs | Team/proyecto Vercel, repo/branch, variables y logs | El dominio actual devuelve HTTP 404; proyecto no aparece en cuentas conectadas | ⏳ Bloqueado externamente; no se desplegó |
+| Project owner / Supabase | Reconciliar schema/historial de `nodria-staging` y proporcionar instancia limpia para validar migraciones nuevas | Staging aislado con ledger reproducible | El staging existente contiene cuentas/pedidos y carece de tablas actuales; no ejecutar reset ni pruebas mutables | ⏳ Sin mutaciones; staging aislado pendiente |
+
+## Auditoría de staging y hardening del event trigger — 2026-12-03
+
+| Responsable | Slice | Ownership | Dependencias | Estado |
+|---|---|---|---|---|
+| Tech Lead | Endurecer permisos de `public.rls_auto_enable()` solo si es event trigger registrado; probar ACL y ejecución del trigger en PostgreSQL efímero | `supabase/migrations/20261202150000_harden_rls_event_trigger_execute.sql`, runner `scripts/portable/portable-test-suite.mjs`, `docs/DECISIONS.md`, `STATUS.md`, `TESTING.md`, `LAN_MODE_EXECUTION.md` | Advisory de solo lectura y conservar la función/triggers Supabase | ✅ ZIP v32 y v33 exactos pasaron 32 migraciones y prueba bajo rol `authenticated`; v33 también probó cliente virtual LAN; staging no modificado |
+| Project owner / Vercel | Identificar proyecto/team que sirve el dominio público y permitir lectura de despliegues/configuración | Cuenta/proyecto Vercel correcto, repo/branch, variables y logs | El dominio actual devuelve HTTP 404; proyecto no aparece en las cuentas conectadas | ⏳ Bloqueado externamente; no se desplegó |
+| Project owner / Supabase | Reconciliar schema e historial de `nodria-staging` y proporcionar instancia limpia para validar migraciones nuevas | Base `nodria-staging` y ledger no presente | La base existente contiene cuentas/pedidos y carece de dos tablas actuales; no ejecutar reset ni pruebas mutables | ⏳ No mutado; necesita staging aislado con historial reproducible |
+
 ## Iteración actual — tienda propia y compra demo — 2026-10-13
 
 | Conversation | Role | Task | Ownership | Dependencies | State |

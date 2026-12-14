@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { assertIsolatedSupabaseApiUrl, resolveIsolatedSupabaseDatabaseContainer } from "../isolated-local-supabase";
 
 export type CheckoutConnectedUser = { email: string; password: string; name: string };
 export type CheckoutFixtureKey = "approved" | "declined" | "retry" | "race";
@@ -20,13 +21,16 @@ export type CheckoutConnectedFixtures = {
   };
 };
 
-const fixturePath = path.join(process.cwd(), ".data", "checkout-connected-fixtures.json");
+const isolatedWorkdir = process.env.NODRIA_TEST_SUPABASE_WORKDIR ?? process.cwd();
+const fixturePath = path.join(isolatedWorkdir, ".data", "checkout-connected-fixtures.json");
 const testPassword = "Nodria-E2E-Fictional-2026!";
 const unitPrice = 41.25;
+const dbContainer = resolveIsolatedSupabaseDatabaseContainer();
+const dockerCommand = process.platform === "win32" ? "docker.exe" : "docker";
 
 function runLocalSql(sql: string) {
-  return execFileSync("docker.exe", [
-    "exec", "-i", "supabase_db_nodria-commerce", "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-t", "-A",
+  return execFileSync(dockerCommand, [
+    "exec", "-i", dbContainer, "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-t", "-A",
   ], { input: sql, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] }).trim();
 }
 
@@ -51,10 +55,7 @@ export function createAdminClient(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
   if (!url || !key) throw new Error("Missing test-only local Supabase credentials.");
-  const parsedUrl = new URL(url);
-  if (!["127.0.0.1", "localhost", "::1"].includes(parsedUrl.hostname) || parsedUrl.port !== "56201") {
-    throw new Error("Refusing to access non-local Supabase from checkout connected E2E.");
-  }
+  assertIsolatedSupabaseApiUrl(url);
   return createClient(url, key, {
     auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false },
   });
@@ -67,6 +68,14 @@ export async function loadFixtures(): Promise<CheckoutConnectedFixtures> {
 export async function writeFixtures(fixtures: CheckoutConnectedFixtures) {
   await mkdir(path.dirname(fixturePath), { recursive: true });
   await writeFile(fixturePath, JSON.stringify(fixtures, null, 2), { mode: 0o600 });
+}
+
+export async function removeFixturesFile() {
+  try {
+    await unlink(fixturePath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
 }
 
 export function emptyFixtures(): CheckoutConnectedFixtures {
@@ -193,7 +202,7 @@ export async function createFixtures(admin: SupabaseClient, fixtures: CheckoutCo
       product_id: catalog.productId,
       sku: catalog.sku,
       title: "E2E variant",
-      attributes: { fixture: "checkout-connected" },
+      attributes: { fixture: "checkout-connected", nodria_store: { mode: "academic_demo" } },
       current_price: fixtures.unitPrice,
       currency: "EUR",
       tax_rate: 0.21,
