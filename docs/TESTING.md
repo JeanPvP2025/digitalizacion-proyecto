@@ -2,6 +2,7 @@
 
 ## ZIP exacto v78 — 2026-12-14
 
+- El primer CI del PR falló antes de instalar dependencias con un error de múltiples documentos; el lockfile del commit contiene uno. La causa probable es el defecto de `pnpm/action-setup@v6` que coincide con ese mensaje. Ambos workflows se fijaron a la release firmada v5.0.0 y ahora verifican `pnpm 10.32.1` y que el hash del lockfile no cambie durante el setup; falta repetir CI.
 - `dist/NODRIA-Portable-LAN-20261214-v78.zip`: 195.235.511 bytes; SHA-256 `13eb822dd94baab40a0b6a9855485d6b52a4d801aecd7e6a100dad97dda53753`.
 - La suite exacta pasó todos los pasos locales de DB/RLS/Auth/RBAC, estado compartido, concurrencia de checkout, persistencia, backup/restauración y lifecycle. La prueba WSL2 terminó con código 1 por timeout HTTPS de `/` (curl 28). ActiveStore confirmó una regla `Block` TCP de Caddy vinculada a la extracción actual; no se modificó. Informe: `dist/NODRIA-Portable-LAN-20261214-v78-VERIFICATION.md` y `.sha256`.
 - No se verificaron Windows limpio/SCM, hardware LAN, Internet bloqueado, cargas 1/5/10/25/50 ni flujos autenticados online.

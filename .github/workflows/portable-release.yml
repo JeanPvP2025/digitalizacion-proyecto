@@ -27,10 +27,27 @@ jobs:
     steps:
       - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
 
-      - uses: pnpm/action-setup@08c4be7e2e672a47d11bd04269e27e5f3e8529cb # v6.0.0
+      - name: Capture pnpm lockfile checksum
+        id: lockfile-before
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -LiteralPath 'pnpm-lock.yaml' -Algorithm SHA256).Hash.ToLowerInvariant()
+          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0 (signed release)
         with:
           version: 10.32.1
           run_install: false
+
+      - name: Verify pinned pnpm
+        shell: pwsh
+        env:
+          LOCKFILE_SHA256: ${{ steps.lockfile-before.outputs.sha256 }}
+        run: |
+          $actual = (pnpm --version).Trim()
+          if ($actual -ne '10.32.1') { throw "Expected pnpm 10.32.1; received $actual" }
+          $lockfileHash = (Get-FileHash -LiteralPath 'pnpm-lock.yaml' -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($lockfileHash -ne $env:LOCKFILE_SHA256) { throw 'pnpm setup changed pnpm-lock.yaml before install' }
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
