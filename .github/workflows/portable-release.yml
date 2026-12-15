@@ -81,6 +81,9 @@ jobs:
       - name: Package portable release
         run: pnpm portable:package .next-portable-ci
 
+      - name: Install Chromium for portable browser checks
+        run: pnpm exec playwright install chromium
+
       - name: Test the exact ZIP in a fresh extraction
         shell: pwsh
         run: |

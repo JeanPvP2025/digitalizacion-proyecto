@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { resolveLocalProductImage } from "@/lib/catalog-data/local-product-image";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
 import { hasSameOrigin } from "@/lib/server/same-origin";
 import { readLimitedBody } from "@/lib/server/read-limited-body";
@@ -49,12 +50,6 @@ function isPcBuilder(attributes: unknown) {
   return isRecord(attributes) && isRecord(attributes.pc_builder);
 }
 
-function localImage(imageUrl: string | null, productId: string, isBuilder: boolean) {
-  if (isBuilder) return `/images/pc-builder/${encodeURIComponent(productId)}.jpg`;
-  if (imageUrl?.startsWith("/") && !imageUrl.startsWith("//")) return imageUrl;
-  return undefined;
-}
-
 function identity(item: z.infer<typeof identitySchema>) {
   return "variantId" in item ? { variantId: item.variantId } : { productId: item.productId };
 }
@@ -98,6 +93,7 @@ export async function GET() {
 
   const lines = parsed.data.map(({ quantity, product_variants: variant }) => {
     const builder = isPcBuilder(variant.attributes);
+    const image = resolveLocalProductImage(variant.products.image_url);
     const line = {
       id: builder ? `variant:${variant.id}` : variant.products.id,
       variantId: variant.id,
@@ -107,9 +103,7 @@ export async function GET() {
       type: builder ? "builder" as const : "product" as const,
       sku: variant.sku,
       slug: variant.products.slug,
-      ...(localImage(variant.products.image_url, variant.product_id, builder)
-        ? { image: localImage(variant.products.image_url, variant.product_id, builder)! }
-        : {}),
+      ...(image ? { image } : {}),
     };
     return line;
   });

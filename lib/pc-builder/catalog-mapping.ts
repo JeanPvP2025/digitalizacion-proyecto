@@ -1,3 +1,4 @@
+import { resolveLocalProductImage } from "@/lib/catalog-data/local-product-image";
 import type {
   CaseFixture,
   CoolerFixture,
@@ -118,7 +119,7 @@ function parseVariantComponent(
     sku: variant.sku,
     variantTitle: variant.title,
     modelNumber: store && nonEmptyString(store.model_number) ? store.model_number.trim() : undefined,
-    imageUrl: product.image_url ?? undefined,
+    imageUrl: resolveLocalProductImage(product.image_url) ?? product.image_url ?? undefined,
     name: product.name,
     manufacturer: product.brand,
     priceEur: Number(variant.current_price),

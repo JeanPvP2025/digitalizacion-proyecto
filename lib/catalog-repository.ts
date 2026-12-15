@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { demoProducts } from "@/lib/catalog";
+import { resolveLocalProductImage } from "@/lib/catalog-data/local-product-image";
 import telecomData from "@/lib/catalog-data/telecom-products.json" with { type: "json" };
 import { getServerDataMode } from "@/lib/server/data-mode";
 import { getSupabaseCredentials } from "@/lib/supabase/config";
@@ -85,7 +86,11 @@ export async function getCatalogData(): Promise<CatalogData> {
     const client = createClient(credentials.url, credentials.key, {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
-    return await catalogDataFromSupabase(() => readPublishedCatalog(client));
+    const catalog = await catalogDataFromSupabase(() => readPublishedCatalog(client));
+    if (catalog.source === "error") return catalog;
+    return { ...catalog, products: catalog.products.map((product) => ({
+      ...product, image: resolveLocalProductImage(product.image) ?? product.image,
+    })) };
   } catch {
     return { source: "error", products: [], categories: [], message: CATALOG_READ_ERROR };
   }

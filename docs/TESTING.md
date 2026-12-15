@@ -1,5 +1,9 @@
 # Testing y gates
 
+## Revisión de diciembre de 2026
+
+En `8a94965` pasaron calidad y seguridad del runner Windows. El ZIP se construyó y su suite llegó a las comprobaciones de navegador, donde faltaba Chromium. Se añadió la instalación explícita al workflow. La preview respondió 200 en inicio, catálogo, configurador, acceso y cuenta a 390, 768 y 1440 píxeles sin desbordamiento ni errores de página. Ocho imágenes del configurador procedían de un dominio externo y coincidían con fotos incluidas. Se añadió resolución local por URL exacta y pruebas para las 64 fotos. El resultado de la nueva revisión se verificará en CI.
+
 ## ZIP exacto v78 — 2026-12-14
 
 - El primer CI del PR falló antes de instalar dependencias con un error de múltiples documentos; el lockfile del commit contiene uno. La causa probable es el defecto de `pnpm/action-setup@v6` que coincide con ese mensaje. Ambos workflows se fijaron a la release firmada v5.0.0 y ahora verifican `pnpm 10.32.1` y que el hash del lockfile no cambie durante el setup. El siguiente CI descubrió `PageProps` faltante porque Next aún no había generado los tipos de rutas; se añadió `pnpm exec next typegen` antes de `tsc`. El runner portable también falló en el `install --offline` temporal al no usar explícitamente el store poblado por pnpm. Ahora calcula ese store desde el repositorio y lo pasa al entorno aislado; en Windows local, `pnpm portable:build` completó una instalación offline de 395 dependencias y un build standalone de 42 rutas. `next typegen` y `tsc` también pasan localmente. Falta CI remoto sobre el nuevo commit.

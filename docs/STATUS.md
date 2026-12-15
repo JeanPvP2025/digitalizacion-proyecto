@@ -1,5 +1,9 @@
 # Estado del proyecto
 
+## Candidato de diciembre de 2026
+
+La calidad y la seguridad del runner Windows pasaron en `8a94965`. La compilación y el empaquetado Windows llegaron a la suite exacta, que falló porque Chromium no estaba instalado. El workflow instala ahora Chromium antes de esa suite. La preview de Vercel respondió 200 en cinco rutas a 390, 768 y 1440 píxeles, sin desbordamiento ni errores de página. Se detectaron ocho fotos externas del configurador que ya tenían copia local. Catálogo, configurador y carrito resuelven esas fotos a sus archivos incluidos. La base conectada aún carece de las tablas nuevas y no se ha modificado. La nueva revisión requiere CI y preview propios.
+
 ## v78: suite local aprobada; WSL2 bloqueado — 2026-12-14
 
 - Primer CI del PR: calidad y portable fallaron en `pnpm install --frozen-lockfile` con “expected a single document ... but found more”, aunque el lockfile comprometido contiene un solo documento. El mensaje coincide con el defecto reportado para `pnpm/action-setup@v6`; la alteración intermedia del archivo aún no quedó capturada en logs. Se fijó la release firmada v5.0.0 y se añadió verificación de versión y checksum antes/después del setup. En la repetición, TypeScript encontró `PageProps` no generado antes de `tsc`; ambos workflows ahora ejecutan `next typegen` primero. El build portable falló después en el `install --offline` del workspace temporal al no resolver un tarball disponible en el store del checkout. El builder ahora fija ese store explícitamente; la compilación aislada completa terminó localmente con código 0 (395 paquetes, build standalone, 42 rutas), al igual que `next typegen` y `tsc`. El CI de la revisión actual aún está pendiente.
