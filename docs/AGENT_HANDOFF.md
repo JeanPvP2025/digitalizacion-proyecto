@@ -1,5 +1,13 @@
 # Registro de handoffs
 
+## Corrección del error de checkout online — 2026-12-15
+
+- Producción servía el handler de checkout que devuelve “No se pudo preparar el pedido de forma segura” cuando falta la clave de service role. Se confirmó que Vercel Production no dispone de esa variable. Se eliminó esa dependencia de la finalización B2C demo y se trasladó la autorización estricta a una RPC ligada al usuario autenticado.
+- Migración `20261215120000_authenticated_customer_demo_payment.sql` aplicada al Supabase conectado al deployment. ACL verificada: `authenticated` sí puede invocar, `anon` y `service_role` no; `search_path` vacío. La RPC valida dueño/clave, bloquea la fila, rechaza pedidos B2B y solo admite el resultado ficticio aprobado.
+- Archivos de implementación: handler de checkout, migración, test de ruta, pgTAP; se retiraron `lib/commerce/payment-admin.ts` y su test porque ya no hay caller. Documentación: arquitectura, base de datos, runbook, decisiones y estado.
+- Evidencia local: checkout focalizado 21/21; suite 390 Vitest + 36 Node; typecheck, lint y build de 42 rutas; audit de producción sin advisories conocidos. El test pgTAP contiene 50 aserciones de ACL, ownership, idempotencia y transición de estado, pero no se ejecutó porque Docker Desktop no tenía iniciado Linux engine. `git diff --check` revisado.
+- **Pendiente operativo:** publicar la revisión, confirmar que Vercel sirve el nuevo deployment y realizar una compra ficticia con una cuenta autenticada propia. No usar una tarjeta ni declarar flujo online aprobado antes de esa evidencia.
+
 ## Punto seguro y artefacto v70 — 2026-12-14
 
 - ZIP exacto `dist/NODRIA-Portable-LAN-20261214-v70.zip`, 176.826.528 bytes, SHA-256 `6dc1be7d44ded25b2621dba7123035119082acc14769904e7b9183e3ed28832e`; sidecar y reporte detached. Hash de aplicación `939921b74d271a4ab02de792fa9c82e88f69df4451dfdb9c5a277d396f50c57c`, commit de referencia `b44de1c`, dirty=true.

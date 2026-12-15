@@ -4,7 +4,7 @@ create extension if not exists pgtap with schema extensions;
 
 begin;
 set local search_path = public, extensions;
-select plan(40);
+select plan(50);
 
 select ok(
   not has_function_privilege('authenticated', 'public.resolve_demo_payment(uuid,text,text)', 'EXECUTE'),
@@ -13,6 +13,14 @@ select ok(
 select ok(
   has_function_privilege('service_role', 'public.resolve_demo_payment(uuid,text,text)', 'EXECUTE'),
   'the server-only payment client can call the restricted outcome RPC'
+);
+select ok(
+  has_function_privilege('authenticated', 'public.resolve_my_demo_payment(uuid,text)', 'EXECUTE'),
+  'authenticated customers can resolve their own demo checkout through the narrow RPC'
+);
+select ok(
+  not has_function_privilege('anon', 'public.resolve_my_demo_payment(uuid,text)', 'EXECUTE'),
+  'anonymous callers cannot resolve demo checkout payments'
 );
 select ok(
   has_function_privilege('authenticated', 'public.place_order_from_checkout(uuid,text,jsonb,jsonb,jsonb)', 'EXECUTE'),
@@ -278,6 +286,83 @@ select lives_ok(
   'another order is reserved for payment failure recovery'
 );
 reset role;
+
+insert into auth.users (
+  id, aud, role, email, encrypted_password, email_confirmed_at,
+  raw_app_meta_data, raw_user_meta_data, created_at, updated_at
+)
+values (
+  '90000000-0000-0000-0000-000000000002', 'authenticated', 'authenticated',
+  'checkout-other@nodria.example', '', now(), '{}', '{}', now(), now()
+);
+insert into public.carts (id, user_id, status, currency)
+values ('90000000-0000-0000-0000-000000000104', '90000000-0000-0000-0000-000000000001', 'active', 'EUR');
+
+set local role authenticated;
+select lives_ok(
+  $$select * from public.place_order_from_checkout(
+    '90000000-0000-0000-0000-000000000104', 'checkout-flow-order-004',
+    pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('variant_id', (select v.id from public.product_variants v where v.sku = 'NDR-TEL-DIG-041'), 'quantity', 1)),
+    '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb,
+    '{"fullName":"Cliente QA","email":"qa@nodria.example","phone":"600000000","address":"Calle de Prueba 1","postalCode":"28001","city":"Madrid","province":"Madrid","countryCode":"ES"}'::jsonb
+  )$$,
+  'a fourth order is created for the authenticated payment contract'
+);
+select set_config(
+  'nodria.checkout_order_id',
+  (select id::text from public.orders where idempotency_key = 'checkout-flow-order-004'),
+  true
+);
+select set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-000000000002', true);
+select throws_ok(
+  $$select public.resolve_my_demo_payment(
+    pg_catalog.current_setting('nodria.checkout_order_id')::uuid,
+    'checkout-flow-order-004'
+  )$$,
+  '42501', null,
+  'another customer cannot resolve the order payment'
+);
+select set_config('request.jwt.claim.sub', '90000000-0000-0000-0000-000000000001', true);
+select throws_ok(
+  $$select public.resolve_my_demo_payment(
+    pg_catalog.current_setting('nodria.checkout_order_id')::uuid,
+    'checkout-flow-order-004-other-key'
+  )$$,
+  '42501', null,
+  'the owner must provide the original idempotency key'
+);
+select is(
+  public.resolve_my_demo_payment(
+    pg_catalog.current_setting('nodria.checkout_order_id')::uuid,
+    'checkout-flow-order-004'
+  ),
+  'paid'::public.payment_status,
+  'the owner resolves their own B2C demo payment without a privileged client'
+);
+select is(
+  public.resolve_my_demo_payment(
+    pg_catalog.current_setting('nodria.checkout_order_id')::uuid,
+    'checkout-flow-order-004'
+  ),
+  'paid'::public.payment_status,
+  'the owner can safely retry the same demo payment resolution'
+);
+reset role;
+select is(
+  (select status::text from public.orders where idempotency_key = 'checkout-flow-order-004'),
+  'paid',
+  'authenticated demo payment resolution advances only the owned order'
+);
+select is(
+  (select pt.status::text from public.payment_transactions pt join public.orders o on o.id = pt.order_id where o.idempotency_key = 'checkout-flow-order-004'),
+  'paid',
+  'authenticated demo payment resolution updates the matching payment row'
+);
+select is(
+  (select count(*)::integer from public.order_events e join public.orders o on o.id = e.order_id where o.idempotency_key = 'checkout-flow-order-004' and e.event_key = 'payment_paid'),
+  1,
+  'an idempotent retry records exactly one payment event'
+);
 
 create or replace function private.test_fail_payment_paid_event()
 returns trigger

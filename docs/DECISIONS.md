@@ -507,3 +507,11 @@ Las decisiones de alcance heredadas de la misión se marcan **Confirmada**. Las 
 - **Decisión:** ordenar recorridos de archivos; generar un manifiesto de dependencias de producción sin rutas locales; copiar avisos de licencia disponibles con SHA-256; registrar commit, dirty flag y hash de aplicación; normalizar timestamps DOS/UT/NTFS; serializar dos veces y no publicar si tamaño o SHA difieren.
 - **Consecuencias:** v66/v67 son trazables y el mismo staging se verifica byte a byte. `sourceWorkingTreeDirty: true` deja claro que el commit no contiene por sí solo todo el código empaquetado. El gate no prueba builds idénticas entre máquinas ni resuelve la licencia NODRIA, los textos de Node.js/PostgREST, los recursos visuales u otras obligaciones jurídicas.
 
+## D-055 — Resolver checkout B2C demo con identidad autenticada
+
+- **Fecha:** 2026-12-15
+- **Estado:** Implementado y migración aplicada al proyecto Supabase vinculado al deployment; pendiente de despliegue de la revisión y checkout autenticado online.
+- **Contexto:** la ruta conectada exigía una clave privilegiada de servidor para marcar como aprobado el pago ficticio, pero el entorno Vercel Production no la configuraba. La ausencia de esa clave detenía el checkout con HTTP 503 antes de crear el pedido.
+- **Decisión:** exponer una RPC `SECURITY DEFINER` estrecha que obtiene `auth.uid()`, bloquea el pedido propiedad de esa cuenta, compara la clave idempotente, deniega pedidos B2B y fija el resultado aprobado dentro de PostgreSQL. La RPC delega la transición atómica al resolver interno ya existente. Solo `authenticated` recibe EXECUTE; el RPC de resultado abierto y el secreto de servicio no se amplían.
+- **Consecuencias:** checkout B2C no depende de credenciales privilegiadas en Vercel y los secretos siguen fuera del navegador. La migración es aditiva. Las pruebas de ruta pasan localmente, pero pgTAP no se ejecutó por Docker inactivo y el recorrido contra un usuario alojado requiere despliegue y sesión autenticada. El pago es académico y no procesa dinero real.
+

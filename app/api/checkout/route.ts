@@ -10,12 +10,6 @@ import { DemoOrderIdempotencyConflict, persistDemoOrder, type DemoOrderRecord } 
 import { DEMO_SESSION_COOKIE, signDemoSession, verifyDemoSession } from "@/lib/server/demo-session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getVerifiedReferenceBuilderCatalog } from "@/lib/pc-builder/reference-catalog";
-import {
-  createSupabasePaymentAdminClient,
-  getDemoPaymentEventId,
-  toDatabaseDemoPaymentOutcome,
-  type DemoPaymentOutcome,
-} from "@/lib/commerce/payment-admin";
 
 const demoOrderStatusSchema = z.enum(["confirmed", "payment_processing", "pending"]);
 const databaseOrderStatusSchema = z.enum(["pending_payment", "paid", "processing", "shipped", "delivered", "cancelled", "refunded"]);
@@ -157,21 +151,17 @@ async function getOrCreateActiveCart(supabase: NonNullable<Awaited<ReturnType<ty
 }
 
 async function resolveConnectedPayment(
-  paymentAdmin: NonNullable<ReturnType<typeof createSupabasePaymentAdminClient>>,
+  supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>,
   orderId: string,
-  userId: string,
   idempotencyKey: string,
-  paymentMethod: DemoPaymentOutcome,
 ) {
-  const paymentEventId = getDemoPaymentEventId(userId, idempotencyKey, paymentMethod);
-  const { data, error } = await paymentAdmin.rpc("resolve_demo_payment", {
+  const { data, error } = await supabase.rpc("resolve_my_demo_payment", {
     p_order_id: orderId,
-    p_outcome: toDatabaseDemoPaymentOutcome(paymentMethod),
-    p_event_id: paymentEventId,
+    p_idempotency_key: idempotencyKey,
   });
   if (error) throw error;
   const parsed = rpcPaymentStatusSchema.safeParse(data);
-  if (!parsed.success) throw new Error("Supabase returned an invalid resolve_demo_payment response.");
+  if (!parsed.success) throw new Error("Supabase returned an invalid resolve_my_demo_payment response.");
   return parsed.data;
 }
 
@@ -215,14 +205,6 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
     return NextResponse.json({ error: "Inicia sesión para finalizar el pedido." }, { status: 401 });
   }
   const userId = authData.user.id;
-  const paymentMethod: DemoPaymentOutcome = "approved";
-
-  // The RPC is intentionally limited to service_role. Resolve its outcome only
-  // after authenticating the customer through the publishable-key session.
-  const paymentAdmin = createSupabasePaymentAdminClient();
-  if (!paymentAdmin) {
-    return NextResponse.json({ error: "No se pudo preparar el pedido de forma segura. No se ha creado; inténtalo más tarde." }, { status: 503 });
-  }
 
   if (!consumeRateLimit(`checkout:user:${userId}`, MAX_ATTEMPTS_PER_MINUTE, 60_000)) {
     return NextResponse.json({ error: "Has realizado demasiados intentos. Espera un minuto y vuelve a probar." }, { status: 429 });
@@ -255,7 +237,7 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
     const existing = existingResult.data[0];
     if (existing) {
       const paymentState = await resolveConnectedPayment(
-        paymentAdmin, existing.order_id, userId, checkout.idempotencyKey, paymentMethod,
+        supabase, existing.order_id, checkout.idempotencyKey,
       );
       if (paymentState === "pending") {
         return NextResponse.json({ error: "El pago sigue procesándose. Conserva esta referencia y vuelve a intentar confirmar el pedido." }, { status: 503 });
@@ -264,7 +246,7 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
         ? "approved"
         : paymentState === "failed"
           ? "declined"
-          : paymentMethod;
+          : "approved";
       const existingOrder = databaseOrderSchema.parse({
         id: existing.order_id,
         order_number: existing.order_number,
@@ -299,7 +281,7 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
       currency: row.currency,
     };
     const paymentState = await resolveConnectedPayment(
-      paymentAdmin, row.order_id, userId, checkout.idempotencyKey, paymentMethod,
+      supabase, row.order_id, checkout.idempotencyKey,
     );
     if (paymentState === "pending") {
       return NextResponse.json({ error: "El pedido se ha guardado y el pago sigue procesándose. Conserva esta referencia y vuelve a intentar confirmar." }, { status: 503 });
@@ -308,7 +290,7 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
       ? "approved"
       : paymentState === "failed"
         ? "declined"
-        : paymentMethod;
+        : "approved";
     resolvedOrder.status = paymentState === "paid"
       ? "paid"
       : paymentState === "failed"

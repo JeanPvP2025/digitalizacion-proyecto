@@ -1,5 +1,13 @@
 # Estado del proyecto
 
+## Corrección de checkout online — 2026-12-15
+
+- **Causa confirmada:** el deployment online servía una revisión que devolvía 503 antes de crear el pedido si faltaba `SUPABASE_SECRET_KEY`/`SUPABASE_SERVICE_ROLE_KEY`. Vercel Production no tiene esa credencial. La comprobación impedía el checkout aunque el usuario estuviera autenticado.
+- **Corrección local:** el checkout conectado usa la sesión autenticada y la nueva RPC `public.resolve_my_demo_payment`, que solo permite aprobar el pago ficticio de un pedido B2C propio con la misma clave idempotente. El navegador no elige el resultado ni envía una clave privilegiada. Se retiró el cliente de pago admin que solo usaba este flujo.
+- **Base remota:** la migración `20261215120000_authenticated_customer_demo_payment.sql` se aplicó al proyecto Supabase vinculado al deployment. Una consulta de permisos confirmó `search_path` vacío, ejecución concedida a `authenticated` y denegada a `anon`/`service_role`. No se consultaron ni alteraron filas de pedidos.
+- **Pruebas locales:** test focalizado checkout 21/21; suite Vitest/Node completa (390 Vitest y 36 Node); TypeScript, ESLint y build Next.js 16.5.1 (42 rutas) pasan; `pnpm audit --prod --registry=https://registry.npmjs.org` sin avisos conocidos. El SQL test pgTAP contiene 50 aserciones, incluido rechazo de clave idempotente ajena. No pudo ejecutarse localmente porque Docker Desktop no tenía activo el engine.
+- **Pendiente para darlo por resuelto online:** publicar la revisión y completar checkout autenticado real de demo sin datos de tarjeta. Hasta entonces, el código corregido aún no está sirviéndose en producción y el flujo alojado no se considera verificado.
+
 ## Candidato Windows verificado — 15 de diciembre de 2026
 
 La revisión `a198c0f` superó los [gates de calidad](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540760771) y la [suite Windows del ZIP exacto](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540761543). Se verificaron instalación, arranque y parada como LocalService, restauración, persistencia y flujos autenticados locales. El ZIP de esa ejecución mide 195.432.187 bytes y su SHA-256 es `656f463a658f5cb5be7218eb2a8b982231d0a663c5189f4106132966f09c7307`.
