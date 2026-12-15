@@ -46,6 +46,9 @@ try {
   $exceptionName = $failure.Exception.GetType().Name
   if ($exceptionName -notmatch '^[A-Za-z0-9_]+$') { $exceptionName = "unknown" }
   $marker = "[NODRIA-DIAG] script={0} line={1} exception={2}" -f $scriptName, $failure.InvocationInfo.ScriptLineNumber, $exceptionName
+  if ($failure.Exception.Message -match '^NODRIA-PROCESS-DIAG component=(postgrest|app) exit=-?[0-9]+$') {
+    $marker += " " + $Matches[0]
+  }
   [Console]::Error.WriteLine($marker)
   # WinSW can rotate its logs on restart. Preserve only sanitized failure locations.
   try {

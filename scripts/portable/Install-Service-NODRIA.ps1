@@ -118,7 +118,7 @@ function Write-ServiceReadinessDiagnostics([string]$ServiceName) {
     runtime = 'EACCES|EPERM|MODULE_NOT_FOUND|ERR_MODULE_NOT_FOUND|uncaught|unhandled|error:|failed to'
     ready = 'ready in|listening on|started server|supervisor is running'
   }
-  $logs = @("service-startup-diagnostics.log", "postgresql.log", "postgrest-error.log", "nodria-error.log", "nodria.log",
+  $logs = @("service-startup-diagnostics.log", "postgresql.log", "postgrest.log", "postgrest-error.log", "nodria-error.log", "nodria.log",
     "windows-service\NODRIA-Service.err.log", "windows-service\NODRIA-Service.out.log", "windows-service\NODRIA-Service.wrapper.log")
   foreach ($name in $logs) {
     $path = Join-Path $logRoot $name
@@ -128,7 +128,7 @@ function Write-ServiceReadinessDiagnostics([string]$ServiceName) {
       $tail = (Get-Content -LiteralPath $path -Tail 150 -ErrorAction Stop) -join "`n"
       $matches = @($patterns.Keys | Where-Object { $tail -match $patterns[$_] })
       Write-Output ("[DIAG] {0}: categories={1}" -f $name, ($matches -join ','))
-      foreach ($marker in [regex]::Matches($tail, '\[NODRIA-DIAG\] script=(Service-Host|Start-NODRIA|Stop-NODRIA|unknown)(\.ps1)? line=[0-9]+ exception=[A-Za-z0-9_]+')) {
+      foreach ($marker in [regex]::Matches($tail, '\[NODRIA-DIAG\] script=(Service-Host|Start-NODRIA|Stop-NODRIA|unknown)(\.ps1)? line=[0-9]+ exception=[A-Za-z0-9_]+( NODRIA-PROCESS-DIAG component=(postgrest|app) exit=-?[0-9]+)?')) {
         Write-Output ("[DIAG] {0}" -f $marker.Value)
       }
     } catch { Write-Output ("[DIAG] {0}: unreadable" -f $name) }

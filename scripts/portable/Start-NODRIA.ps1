@@ -405,7 +405,8 @@ Save-Json $appPidPath @{ pid = $appProcess.Id; executable = $nodeExe; argument =
 
 $ready = $false
 for ($attempt = 0; $attempt -lt 60; $attempt++) {
-  if ($postgrestProcess.HasExited -or $appProcess.HasExited) { throw "A NODRIA service exited during startup. Check logs under $logRoot." }
+  if ($postgrestProcess.HasExited) { throw "NODRIA-PROCESS-DIAG component=postgrest exit=$($postgrestProcess.ExitCode)" }
+  if ($appProcess.HasExited) { throw "NODRIA-PROCESS-DIAG component=app exit=$($appProcess.ExitCode)" }
   try {
     $null = Invoke-WebRequest -Uri "http://127.0.0.1:$pgrstPort/" -UseBasicParsing -TimeoutSec 2
     $headers = @{ apikey = "portable-anon-key" }
