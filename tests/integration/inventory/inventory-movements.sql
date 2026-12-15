@@ -15,6 +15,14 @@ values
   ('00000000-0000-4000-8000-00000000f102', 'fulfillment_manager'),
   ('00000000-0000-4000-8000-00000000f103', 'sales_manager');
 
+create temp table inventory_movement_baseline on commit drop as
+select i.on_hand, i.reserved
+from public.inventory i
+join public.product_variants v on v.id = i.variant_id
+join public.warehouses w on w.id = i.warehouse_id
+where v.sku = 'NDR-TEL-DIG-041' and w.code = 'NODRIA-DEMO';
+grant select on inventory_movement_baseline to authenticated;
+
 do $$
 begin
   if has_function_privilege('anon', 'public.receive_inventory(uuid,uuid,integer,text,text,uuid)', 'EXECUTE')
@@ -34,7 +42,7 @@ insert into public.carts (id, user_id, status, currency)
 values ('00000000-0000-4000-8000-00000000f201', '00000000-0000-4000-8000-00000000f101', 'active', 'EUR');
 insert into public.cart_items (cart_id, variant_id, quantity)
 select '00000000-0000-4000-8000-00000000f201', v.id, 2
-from public.product_variants v where v.sku = 'NOD-ARC-2T';
+from public.product_variants v where v.sku = 'NDR-TEL-DIG-041';
 
 set local "request.jwt.claim.sub" = '00000000-0000-4000-8000-00000000f101';
 set local "request.jwt.claims" = '{"sub":"00000000-0000-4000-8000-00000000f101","role":"authenticated"}';
@@ -53,8 +61,8 @@ do $$
 begin
   begin
     perform * from public.receive_inventory(
-      (select id from public.warehouses where code = 'MAD-CENTRAL'),
-      (select id from public.product_variants where sku = 'NOD-ARC-2T'),
+      (select id from public.warehouses where code = 'NODRIA-DEMO'),
+      (select id from public.product_variants where sku = 'NDR-TEL-DIG-041'),
       5, 'Proveedor Ficticio', 'ALB-SALES-01', '00000000-0000-4000-8000-00000000f301'
     );
     raise exception 'sales unexpectedly received stock';
@@ -69,36 +77,41 @@ set local "request.jwt.claim.sub" = '00000000-0000-4000-8000-00000000f102';
 set local "request.jwt.claims" = '{"sub":"00000000-0000-4000-8000-00000000f102","role":"authenticated"}';
 set local role authenticated;
 select * from public.receive_inventory(
-  (select id from public.warehouses where code = 'MAD-CENTRAL'),
-  (select id from public.product_variants where sku = 'NOD-ARC-2T'),
+  (select id from public.warehouses where code = 'NODRIA-DEMO'),
+  (select id from public.product_variants where sku = 'NDR-TEL-DIG-041'),
   5, 'Proveedor Ficticio', 'ALB-NOD-001', '00000000-0000-4000-8000-00000000f302'
 );
 select * from public.receive_inventory(
-  (select id from public.warehouses where code = 'MAD-CENTRAL'),
-  (select id from public.product_variants where sku = 'NOD-ARC-2T'),
+  (select id from public.warehouses where code = 'NODRIA-DEMO'),
+  (select id from public.product_variants where sku = 'NDR-TEL-DIG-041'),
   5, 'Proveedor Ficticio', 'ALB-NOD-001', '00000000-0000-4000-8000-00000000f302'
 );
 select * from public.adjust_inventory(
-  (select id from public.warehouses where code = 'MAD-CENTRAL'),
-  (select id from public.product_variants where sku = 'NOD-ARC-2T'),
+  (select id from public.warehouses where code = 'NODRIA-DEMO'),
+  (select id from public.product_variants where sku = 'NDR-TEL-DIG-041'),
   -1, 'Recuento de prueba', '00000000-0000-4000-8000-00000000f303'
 );
 do $$
 begin
-  if (select on_hand <> 51 or reserved <> 2 from public.inventory i
-      join public.product_variants v on v.id = i.variant_id
-      where v.sku = 'NOD-ARC-2T' and i.warehouse_id = (select id from public.warehouses where code = 'MAD-CENTRAL')) then
+  if not exists (
+    select 1 from public.inventory i
+    join public.product_variants v on v.id = i.variant_id
+    join public.warehouses w on w.id = i.warehouse_id
+    cross join inventory_movement_baseline b
+    where v.sku = 'NDR-TEL-DIG-041' and w.code = 'NODRIA-DEMO'
+      and i.on_hand = b.on_hand + 4 and i.reserved = b.reserved + 2
+  ) then
     raise exception 'physical/reserved stock did not reconcile after receipt and adjustment';
   end if;
   if (select count(*) <> 2 from public.inventory_movements im
       join public.product_variants v on v.id = im.variant_id
-      where v.sku = 'NOD-ARC-2T' and im.idempotency_key in (
+      where v.sku = 'NDR-TEL-DIG-041' and im.idempotency_key in (
         '00000000-0000-4000-8000-00000000f302', '00000000-0000-4000-8000-00000000f303')) then
     raise exception 'same-key retry duplicated or omitted a ledger movement';
   end if;
   if exists (
     select 1 from public.inventory i join public.product_variants v on v.id = i.variant_id
-    where v.sku = 'NOD-ARC-2T' and i.warehouse_id = (select id from public.warehouses where code = 'MAD-CENTRAL')
+    where v.sku = 'NDR-TEL-DIG-041' and i.warehouse_id = (select id from public.warehouses where code = 'NODRIA-DEMO')
       and i.reserved <> coalesce((select sum(ir.quantity) from public.inventory_reservations ir
         where ir.warehouse_id = i.warehouse_id and ir.variant_id = i.variant_id
           and ir.released_at is null and ir.fulfilled_at is null), 0)
@@ -107,8 +120,8 @@ begin
   end if;
   begin
     perform * from public.receive_inventory(
-      (select id from public.warehouses where code = 'MAD-CENTRAL'),
-      (select id from public.product_variants where sku = 'NOD-ARC-2T'),
+      (select id from public.warehouses where code = 'NODRIA-DEMO'),
+      (select id from public.product_variants where sku = 'NDR-TEL-DIG-041'),
       4, 'Proveedor Ficticio', 'ALB-DIFERENTE', '00000000-0000-4000-8000-00000000f302'
     );
     raise exception 'same idempotency key accepted a different payload';
@@ -117,8 +130,8 @@ begin
   end;
   begin
     perform * from public.adjust_inventory(
-      (select id from public.warehouses where code = 'MAD-CENTRAL'),
-      (select id from public.product_variants where sku = 'NOD-ARC-2T'),
+      (select id from public.warehouses where code = 'NODRIA-DEMO'),
+      (select id from public.product_variants where sku = 'NDR-TEL-DIG-041'),
       -100, 'Ajuste excesivo', '00000000-0000-4000-8000-00000000f304'
     );
     raise exception 'adjustment consumed reserved stock';
@@ -139,9 +152,14 @@ reset role;
 
 do $$
 begin
-  if (select on_hand <> 49 or reserved <> 0 from public.inventory i
-      join public.product_variants v on v.id = i.variant_id
-      where v.sku = 'NOD-ARC-2T' and i.warehouse_id = (select id from public.warehouses where code = 'MAD-CENTRAL')) then
+  if not exists (
+    select 1 from public.inventory i
+    join public.product_variants v on v.id = i.variant_id
+    join public.warehouses w on w.id = i.warehouse_id
+    cross join inventory_movement_baseline b
+    where v.sku = 'NDR-TEL-DIG-041' and w.code = 'NODRIA-DEMO'
+      and i.on_hand = b.on_hand + 2 and i.reserved = b.reserved
+  ) then
     raise exception 'fulfillment did not consume the existing reservation exactly once';
   end if;
   if (select count(*) <> 1 from public.inventory_movements im

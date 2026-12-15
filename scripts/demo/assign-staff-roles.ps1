@@ -1,7 +1,19 @@
 $ErrorActionPreference = "Stop"
+$projectRoot = (Resolve-Path (Join-Path $PSScriptRoot "../..")).Path
+$tempRoot = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd([char[]]@('\', '/'))
+$rootPath = [IO.Path]::GetFullPath($projectRoot).TrimEnd([char[]]@('\', '/'))
+if (-not $rootPath.StartsWith($tempRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+  throw "Refusing role grants outside a disposable project copy under TEMP."
+}
+$configText = [IO.File]::ReadAllText((Join-Path $projectRoot "supabase/config.toml"))
+$projectMatch = [regex]::Match($configText, '(?m)^\s*project_id\s*=\s*"(?<id>[a-z0-9-]+)"\s*(?:#.*)?$')
+if (-not $projectMatch.Success -or $projectMatch.Groups["id"].Value -notmatch '^nodria-qa-[0-9a-f]{8}$') {
+  throw "Refusing role grants unless this disposable copy uses a unique nodria-qa-<8-hex-id> project id."
+}
+$projectId = $projectMatch.Groups["id"].Value
 
 function Get-DotEnvValue([string]$Name) {
-  $envFile = Join-Path (Get-Location) ".env.local"
+  $envFile = Join-Path $projectRoot ".env.local"
   if (-not (Test-Path -LiteralPath $envFile)) { throw "Create .env.local for Supabase local first." }
   $content = Get-Content -LiteralPath $envFile -Raw
   $match = [regex]::Match($content, "(?m)^\s*$([regex]::Escape($Name))\s*=\s*([^\r\n#]*)")
@@ -14,8 +26,8 @@ if ($configuredUrl -notmatch '^https?://(127\.0\.0\.1|localhost)(:\d+)?/?$') {
   throw "This helper only supports a local loopback Supabase URL. No remote URL was contacted."
 }
 
-$statusLines = & pnpm dlx supabase@latest status -o env
-if ($LASTEXITCODE -ne 0) { throw "Supabase local is not running. Start it with pnpm dlx supabase@latest start." }
+$statusLines = & pnpm exec supabase status --workdir $projectRoot -o env
+if ($LASTEXITCODE -ne 0) { throw "Supabase local is not running. Start it with pnpm exec supabase start." }
 $status = @{}
 foreach ($line in $statusLines) {
   if ($line -match '^([A-Z_]+)="(.*)"$') { $status[$Matches[1]] = $Matches[2] }
@@ -27,7 +39,7 @@ if (-not $apiUrl -or $configuredUrl.TrimEnd('/') -ne $apiUrl.TrimEnd('/')) {
 }
 if (-not $serviceRoleKey) { throw "The local CLI did not provide its server-only service role key." }
 
-$container = "supabase_db_nodria-commerce"
+$container = "supabase_db_$projectId"
 $runningContainer = & docker ps --filter "name=^/$container$" --format "{{.Names}}"
 if ($LASTEXITCODE -ne 0 -or $runningContainer -ne $container) {
   throw "Expected local database container '$container' is not running. No grants were written."

@@ -66,7 +66,7 @@ test("aprueba una compra variantId y mantiene pedido, pago, reserva, stock y tim
   const catalog = fixtures.catalog.approved;
   await signIn(page, user);
   await page.goto("/checkout");
-  await expect(page.getByText("FINALIZAR PEDIDO · SUPABASE")).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Un último paso/ })).toBeVisible();
 
   const payload = requestFor(fixtures, "approved", user);
   const first = await browserCheckout(page, payload);
@@ -114,8 +114,9 @@ test("un refresh conserva la clave del formulario tras perder la respuesta y rei
   const fixtures = await loadFixtures();
   const user = fixtures.users.retry;
   const catalog = fixtures.catalog.retry;
-  await signIn(page, user);
   await addLegacyCart(page, fixtures, "retry");
+  await signIn(page, user);
+  await expect(page.locator(".cart-count")).toHaveText("1", { timeout: 15_000 });
   await page.goto("/checkout");
   const captured: Array<Record<string, unknown>> = [];
   let simulatedNetworkLoss = false;
@@ -144,8 +145,26 @@ test("un refresh conserva la clave del formulario tras perder la respuesta y rei
   await expect(page.locator(".checkout-error[role='alert']")).toContainText("Respuesta de red interrumpida");
   const originalKey = captured[0]?.idempotencyKey;
   expect(typeof originalKey).toBe("string");
+  const savedAttempt = await page.evaluate(() => window.sessionStorage.getItem("nodria.checkout.idempotency.v1"));
+  expect(savedAttempt).toBeTruthy();
+  for (const personalValue of [user.name, user.email, "600 000 000", "Calle Ficticia 10", "28013"]) {
+    expect(savedAttempt).not.toContain(personalValue);
+  }
 
   await page.reload();
+  await expect(page.getByRole("status").filter({ hasText: "No se pudo confirmar el resultado del intento anterior." })).toBeVisible({ timeout: 15_000 });
+  await page.getByLabel("Nombre y apellidos").fill(user.name);
+  await page.getByLabel("Correo electrónico").fill(user.email);
+  await page.getByLabel("Dirección de entrega y facturación").fill("Calle distinta 21");
+  await page.getByLabel("Código postal").fill("28013");
+  await page.getByLabel("Municipio").fill("Madrid");
+  await page.getByLabel("Provincia").fill("Madrid");
+  await page.getByRole("button", { name: "Confirmar pedido" }).click();
+  await expect(page.locator(".checkout-error[role='alert']")).toContainText("Esta referencia ya se usó con otros artículos o una dirección distinta.");
+  expect(captured[1]?.idempotencyKey).toBe(originalKey);
+  const pendingAfterConflict = await page.evaluate(() => window.sessionStorage.getItem("nodria.checkout.idempotency.v1"));
+  expect(pendingAfterConflict).toContain(String(originalKey));
+
   await page.getByLabel("Nombre y apellidos").fill(user.name);
   await page.getByLabel("Correo electrónico").fill(user.email);
   await page.getByLabel("Dirección de entrega y facturación").fill("Calle Ficticia 10");
@@ -154,8 +173,9 @@ test("un refresh conserva la clave del formulario tras perder la respuesta y rei
   await page.getByLabel("Provincia").fill("Madrid");
   await page.getByRole("button", { name: "Confirmar pedido" }).click();
   await expect(page.getByRole("heading", { name: "Tu pedido está confirmado." })).toBeVisible();
-  expect(captured).toHaveLength(2);
+  expect(captured).toHaveLength(3);
   expect(captured[1]?.idempotencyKey).toBe(originalKey);
+  expect(captured[2]?.idempotencyKey).toBe(originalKey);
 
   const state = await inspectOrder(createAdminClient(), user.email, String(originalKey), catalog.variantId);
   expect(state?.order.status).toBe("paid");

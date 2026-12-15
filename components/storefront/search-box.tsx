@@ -7,6 +7,7 @@ import type {
   FocusEvent as ReactFocusEvent,
   FormEvent as ReactFormEvent,
   KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
 } from "react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { CatalogSearchResponse, CatalogSearchResult, CatalogSearchRecovery } from "@/lib/search";
@@ -17,6 +18,7 @@ import {
   SEARCH_QUERY_MAX_LENGTH,
   SEARCH_RESULT_MAX_LIMIT,
 } from "@/lib/search";
+import { mutateStorePreferences, readStorePreferences } from "@/lib/storefront/store-preferences";
 
 type SearchBoxProps = {
   className?: string;
@@ -93,11 +95,7 @@ const optionStyle = {
 
 function readStoredSearches() {
   if (typeof window === "undefined") return [];
-  try {
-    return parseRecentSearches(window.localStorage.getItem(RECENT_SEARCHES_STORAGE_KEY));
-  } catch {
-    return [];
-  }
+  return readStorePreferences().recentSearches;
 }
 
 export function SearchBox({
@@ -114,6 +112,7 @@ export function SearchBox({
   const [recentSearches, setRecentSearches] = useState<string[]>(readStoredSearches);
   const [response, setResponse] = useState<SearchApiResponse | null>(null);
   const [error, setError] = useState<{ query: string; message: string } | null>(null);
+  const [storageError, setStorageError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
   const [isOpen, setIsOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -126,6 +125,8 @@ export function SearchBox({
       if (event.key !== RECENT_SEARCHES_STORAGE_KEY && event.key !== null) return;
       setRecentSearches(parseRecentSearches(event.newValue));
     };
+    const handlePreferenceChange = () => setRecentSearches(readStorePreferences().recentSearches);
+    const handlePreferenceError = () => setStorageError("No se pudo sincronizar el historial de búsqueda de tu cuenta.");
     const handleShortcut = (event: globalThis.KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -134,9 +135,13 @@ export function SearchBox({
     };
 
     window.addEventListener("storage", handleStorage);
+    window.addEventListener("nodria:searches", handlePreferenceChange);
+    window.addEventListener("nodria:store-preferences-error", handlePreferenceError);
     window.addEventListener("keydown", handleShortcut);
     return () => {
       window.removeEventListener("storage", handleStorage);
+      window.removeEventListener("nodria:searches", handlePreferenceChange);
+      window.removeEventListener("nodria:store-preferences-error", handlePreferenceError);
       window.removeEventListener("keydown", handleShortcut);
     };
   }, []);
@@ -242,27 +247,30 @@ export function SearchBox({
     && response?.query === trimmedQuery
     && response.total === 0;
 
-  function saveSearch(term: string) {
+  async function saveSearch(term: string) {
     const nextSearches = addRecentSearch(term, recentSearches);
     setRecentSearches(nextSearches);
+    setStorageError("");
     try {
-      window.localStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(nextSearches));
+      const state = await mutateStorePreferences({ operation: "search.add", term });
+      setRecentSearches(state.recentSearches);
     } catch {
-      // Recent searches are optional when browser storage is unavailable.
+      setRecentSearches(readStorePreferences().recentSearches);
+      setStorageError("No se pudo guardar la búsqueda en tu cuenta.");
     }
   }
 
   function clearSearches() {
     setRecentSearches([]);
-    try {
-      window.localStorage.removeItem(RECENT_SEARCHES_STORAGE_KEY);
-    } catch {
-      // Keep the control usable if browser storage is unavailable.
-    }
+    setStorageError("");
+    void mutateStorePreferences({ operation: "search.clear" }).catch(() => {
+      setRecentSearches(readStorePreferences().recentSearches);
+      setStorageError("No se pudo borrar el historial de la cuenta.");
+    });
   }
 
-  function followAction(action: SearchAction) {
-    saveSearch(action.searchTerm);
+  async function followAction(action: SearchAction) {
+    await saveSearch(action.searchTerm);
     setIsOpen(false);
     setActiveIndex(-1);
     router.push(action.href);
@@ -286,20 +294,18 @@ export function SearchBox({
       setActiveIndex(-1);
     } else if (event.key === "Enter" && activeIndex >= 0 && activeIndex < actions.length) {
       event.preventDefault();
-      followAction(actions[activeIndex]);
+      void followAction(actions[activeIndex]);
     }
   }
 
   function handleSubmit(event: ReactFormEvent<HTMLFormElement>) {
+    event.preventDefault();
     if (!trimmedQuery) {
-      event.preventDefault();
       setIsOpen(true);
       return;
     }
 
-    saveSearch(trimmedQuery);
-    setIsOpen(false);
-    setActiveIndex(-1);
+    void followAction({ kind: "all", key: "submitted-query", href: "/catalogo?q=" + encodeURIComponent(trimmedQuery), searchTerm: trimmedQuery, total: 0 });
   }
 
   function handleBlur(event: ReactFocusEvent<HTMLFormElement>) {
@@ -310,10 +316,9 @@ export function SearchBox({
     }
   }
 
-  function handleLinkClick(action: SearchAction) {
-    saveSearch(action.searchTerm);
-    setIsOpen(false);
-    setActiveIndex(-1);
+  function handleLinkClick(event: ReactMouseEvent<HTMLAnchorElement>, action: SearchAction) {
+    event.preventDefault();
+    void followAction(action);
   }
 
   return (
@@ -359,6 +364,7 @@ export function SearchBox({
         value={query}
       />
       <kbd aria-hidden="true">⌘ / Ctrl K</kbd>
+      {storageError && isOpen && <span className="search-box-storage-error" role="alert">{storageError}</span>}
 
       {showPanel && (
         <div className="search-box-panel" style={panelStyle}>
@@ -381,7 +387,7 @@ export function SearchBox({
                       id={listboxId + "-option-" + index}
                       aria-selected={activeIndex === index}
                       href={action.href}
-                      onClick={() => handleLinkClick(action)}
+                      onClick={(event) => handleLinkClick(event, action)}
                       onMouseMove={() => setActiveIndex(index)}
                       role="option"
                       style={{ ...optionStyle, background: activeIndex === index ? "#f2f6ef" : "transparent" }}
@@ -449,7 +455,7 @@ export function SearchBox({
                             id={listboxId + "-option-" + index}
                             aria-selected={activeIndex === index}
                             href={action.href}
-                            onClick={() => handleLinkClick(action)}
+                            onClick={(event) => handleLinkClick(event, action)}
                             onMouseMove={() => setActiveIndex(index)}
                             role="option"
                             style={{ ...optionStyle, background: activeIndex === index ? "#f2f6ef" : "transparent" }}
@@ -467,7 +473,7 @@ export function SearchBox({
                             id={listboxId + "-option-" + index}
                             aria-selected={activeIndex === index}
                             href={action.href}
-                            onClick={() => handleLinkClick(action)}
+                            onClick={(event) => handleLinkClick(event, action)}
                             onMouseMove={() => setActiveIndex(index)}
                             role="option"
                             style={{ ...optionStyle, background: activeIndex === index ? "#f2f6ef" : "transparent", color: "#31533a", fontSize: 12 }}
@@ -479,7 +485,7 @@ export function SearchBox({
                             id={listboxId + "-option-" + index}
                             aria-selected={activeIndex === index}
                             href={action.href}
-                            onClick={() => handleLinkClick(action)}
+                            onClick={(event) => handleLinkClick(event, action)}
                             onMouseMove={() => setActiveIndex(index)}
                             role="option"
                             style={{ ...optionStyle, borderTop: "1px solid #edf0eb", background: activeIndex === index ? "#f2f6ef" : "transparent", color: "#31533a", fontSize: 11, fontWeight: 700 }}

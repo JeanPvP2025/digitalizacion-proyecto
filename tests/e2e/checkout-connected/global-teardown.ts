@@ -1,8 +1,10 @@
-import { unlink } from "node:fs/promises";
-import { cleanupFixtures, createAdminClient, loadFixtures } from "./fixtures";
+import { cleanupFixtures, createAdminClient, loadFixtures, removeFixturesFile } from "./fixtures";
 
 export default async function globalTeardown() {
-  const fixtures = await loadFixtures();
-  await cleanupFixtures(createAdminClient(), fixtures);
-  await unlink(`${process.cwd()}/.data/checkout-connected-fixtures.json`).catch(() => undefined);
+  try {
+    const fixtures = await loadFixtures();
+    await cleanupFixtures(createAdminClient(), fixtures);
+  } finally {
+    await removeFixturesFile();
+  }
 }

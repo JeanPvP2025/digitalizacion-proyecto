@@ -6,12 +6,26 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { formatPrice, type Product } from "@/lib/catalog";
 import type { PcBuilderCartLine } from "@/lib/pc-builder/cart";
+import { getStorePreferencesMode, mutateStorePreferences, readStorePreferences, refreshStorePreferences } from "@/lib/storefront/store-preferences";
+
+export { COMPARE_KEY, FAVORITES_KEY } from "@/lib/storefront/store-preferences";
 
 export type CartLine = { id: string; variantId?: string; slug?: string; name: string; price: number; image?: string; sku?: string; quantity: number; type: "product" | "builder" };
 // A fresh key prevents old synthetic NODRIA items remaining in a browser cart.
 export const CART_KEY = "nodria.cart.v2";
-export const FAVORITES_KEY = "nodria.favorites.v1";
-export const COMPARE_KEY = "nodria.compare.v1";
+const CART_OWNER_KEY = "nodria.cart.owner.v1";
+
+type SharedCartMode = "unknown" | "browser" | "shared" | "error";
+let cartMode: SharedCartMode = "unknown";
+let cartRefresh: Promise<void> | null = null;
+
+export function getCartMode() { return cartMode; }
+
+function cartChanged() { window.dispatchEvent(new CustomEvent("nodria:cart")); }
+
+function cartFailed(message: string) {
+  window.dispatchEvent(new CustomEvent("nodria:cart-error", { detail: message }));
+}
 
 export function readCart(): CartLine[] {
   if (typeof window === "undefined") return [];
@@ -27,12 +41,140 @@ export function readCart(): CartLine[] {
 
 function publishCart(lines: CartLine[]) {
   window.localStorage.setItem(CART_KEY, JSON.stringify(lines));
-  window.dispatchEvent(new CustomEvent("nodria:cart"));
+  cartChanged();
 }
 
-export function clearCart() { publishCart([]); }
+type CartIdentity = { variantId: string } | { productId: string };
 
-export function addToCart(product: Product, quantity = 1) {
+function cartIdentity(line: CartLine): CartIdentity | null {
+  if (line.variantId) return { variantId: line.variantId };
+  if (line.type === "builder" && line.id.startsWith("variant:")) return { variantId: line.id.slice("variant:".length) };
+  if (line.type === "product") return { productId: line.id };
+  return null;
+}
+
+async function mutateSharedCart(body: unknown) {
+  const response = await fetch("/api/storefront/cart", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  const result: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const message = typeof result === "object" && result !== null && "error" in result && typeof result.error === "string"
+      ? result.error
+      : "No se pudo guardar el carrito compartido.";
+    throw new Error(message);
+  }
+}
+
+function parseSharedCart(value: unknown): { mode: "shared"; owner: string; lines: CartLine[] } | { mode: "browser" } {
+  if (typeof value !== "object" || value === null) throw new Error("Respuesta de carrito no válida.");
+  if ("mode" in value && value.mode === "browser") return { mode: "browser" };
+  if (!("mode" in value) || value.mode !== "shared" || !("owner" in value) || typeof value.owner !== "string" ||
+      !("lines" in value) || !Array.isArray(value.lines)) throw new Error("Respuesta de carrito no válida.");
+  const lines = value.lines.filter((line): line is CartLine => {
+    if (typeof line !== "object" || line === null) return false;
+    const item = line as Partial<CartLine>;
+    return typeof item.id === "string" && typeof item.variantId === "string" && typeof item.name === "string" &&
+      typeof item.price === "number" && Number.isFinite(item.price) && typeof item.quantity === "number" &&
+      Number.isInteger(item.quantity) && (item.type === "product" || item.type === "builder");
+  });
+  if (lines.length !== value.lines.length) throw new Error("El carrito compartido contiene datos no válidos.");
+  return { mode: "shared", owner: value.owner, lines };
+}
+
+/** Refresh the account cart from PostgreSQL; guest carts remain in this browser. */
+export async function refreshCart() {
+  if (typeof window === "undefined") return;
+  if (cartRefresh) return cartRefresh;
+  cartRefresh = (async () => {
+    const response = await fetch("/api/storefront/cart", { cache: "no-store", headers: { Accept: "application/json" } });
+    if (!response.ok) throw new Error("No se pudo sincronizar el carrito compartido.");
+    const result = parseSharedCart(await response.json());
+    if (result.mode === "browser") {
+      const wasShared = cartMode === "shared" || window.localStorage.getItem(CART_OWNER_KEY) !== null;
+      if (wasShared) {
+        window.localStorage.removeItem(CART_KEY);
+        window.localStorage.removeItem(CART_OWNER_KEY);
+        cartChanged();
+      }
+      cartMode = "browser";
+      return;
+    }
+
+    const previousOwner = window.localStorage.getItem(CART_OWNER_KEY);
+    const guestLines = previousOwner ? [] : readCart();
+    let lines = result.lines;
+    if (previousOwner !== result.owner && lines.length === 0 && guestLines.length > 0) {
+      const byIdentity = new Map<string, { identity: CartIdentity; quantity: number }>();
+      for (const line of guestLines) {
+        const itemIdentity = cartIdentity(line);
+        if (!itemIdentity) continue;
+        const key = "variantId" in itemIdentity ? `v:${itemIdentity.variantId}` : `p:${itemIdentity.productId}`;
+        const current = byIdentity.get(key);
+        byIdentity.set(key, { identity: itemIdentity, quantity: Math.min(10, (current?.quantity ?? 0) + line.quantity) });
+      }
+      if (byIdentity.size > 0) {
+        await mutateSharedCart({ operation: "merge", items: [...byIdentity.values()].map(({ identity, quantity }) => ({ ...identity, quantity })) });
+        const refreshed = await fetch("/api/storefront/cart", { cache: "no-store", headers: { Accept: "application/json" } });
+        if (!refreshed.ok) throw new Error("No se pudo confirmar la importación del carrito.");
+        const parsed = parseSharedCart(await refreshed.json());
+        if (parsed.mode !== "shared" || parsed.owner !== result.owner) throw new Error("La sesión cambió durante la importación del carrito.");
+        lines = parsed.lines;
+      }
+    }
+
+    cartMode = "shared";
+    window.localStorage.setItem(CART_OWNER_KEY, result.owner);
+    publishCart(lines);
+  })().catch((error: unknown) => {
+    cartMode = "error";
+    const message = error instanceof Error ? error.message : "No se pudo sincronizar el carrito compartido.";
+    cartFailed(message);
+    throw error;
+  }).finally(() => { cartRefresh = null; });
+  return cartRefresh;
+}
+
+async function ensureCartMode() {
+  if (cartMode === "unknown" || cartMode === "error") await refreshCart();
+  if (cartMode === "error") throw new Error("No se pudo sincronizar el carrito compartido. Actualiza la página y vuelve a intentarlo.");
+}
+
+export async function clearCart() {
+  if (typeof window === "undefined") return;
+  await ensureCartMode();
+  if (cartMode === "shared") {
+    await mutateSharedCart({ operation: "clear" });
+    await refreshCart();
+    return;
+  }
+  publishCart([]);
+}
+
+export async function setCartQuantity(line: CartLine, quantity: number) {
+  if (typeof window === "undefined") return;
+  await ensureCartMode();
+  const safeQuantity = Math.max(0, Math.min(10, Math.floor(quantity)));
+  if (cartMode === "shared") {
+    const identity = cartIdentity(line);
+    if (!identity) throw new Error("No se pudo identificar el artículo del carrito.");
+    await mutateSharedCart({ operation: "set", item: { ...identity, quantity: safeQuantity } });
+    await refreshCart();
+    return;
+  }
+  publishCart(readCart().map((item) => item.id === line.id ? { ...item, quantity: safeQuantity } : item).filter((item) => item.quantity > 0));
+}
+
+export async function addToCart(product: Product, quantity = 1) {
+  await ensureCartMode();
+  if (cartMode === "shared") {
+    await mutateSharedCart({ operation: "add", item: { productId: product.id, quantity: Math.min(10, Math.max(1, Math.floor(quantity))) } });
+    await refreshCart();
+    return;
+  }
   const lines = readCart();
   const existing = lines.find((line) => line.id === product.id);
   if (existing) existing.quantity = Math.min(existing.quantity + quantity, 10, Math.max(1, product.stock));
@@ -40,7 +182,13 @@ export function addToCart(product: Product, quantity = 1) {
   publishCart(lines);
 }
 
-export function addBuilderLinesToCart(builderLines: readonly PcBuilderCartLine[]) {
+export async function addBuilderLinesToCart(builderLines: readonly PcBuilderCartLine[]) {
+  await ensureCartMode();
+  if (cartMode === "shared") {
+    await mutateSharedCart({ operation: "addMany", items: builderLines.map((item) => ({ variantId: item.variantId, quantity: Math.min(10, Math.max(1, item.quantity)) })) });
+    await refreshCart();
+    return;
+  }
   const lines = readCart();
   for (const item of builderLines) {
     const existing = lines.find((line) => line.variantId === item.variantId);
@@ -48,19 +196,6 @@ export function addBuilderLinesToCart(builderLines: readonly PcBuilderCartLine[]
     else lines.push({ ...item, quantity: Math.min(10, item.quantity) });
   }
   publishCart(lines);
-}
-
-function readFavorites(): string[] {
-  if (typeof window === "undefined") return [];
-  try {
-    const value: unknown = JSON.parse(window.localStorage.getItem(FAVORITES_KEY) ?? "[]");
-    return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
-  } catch { return []; }
-}
-
-function emitFavorites(ids: string[]) {
-  window.localStorage.setItem(FAVORITES_KEY, JSON.stringify(ids));
-  window.dispatchEvent(new CustomEvent("nodria:favorites"));
 }
 
 export function CartLink() {
@@ -95,42 +230,77 @@ export function CartLink() {
 export function ProductActions({ product, compact = false }: { product: Product; compact?: boolean }) {
   const [saved, setSaved] = useState(false);
   const [added, setAdded] = useState(false);
+  const [addFailed, setAddFailed] = useState(false);
   const [compared, setCompared] = useState(false);
+  const [preferencePending, setPreferencePending] = useState(false);
+  const [preferenceError, setPreferenceError] = useState("");
 
   useEffect(() => {
-    const sync = () => setSaved(readFavorites().includes(product.id));
+    const sync = () => {
+      const state = readStorePreferences();
+      setSaved(state.favorites.includes(product.id));
+      setCompared(state.compareProductIds.includes(product.id));
+    };
     sync();
     window.addEventListener("nodria:favorites", sync);
+    window.addEventListener("nodria:compare", sync);
     window.addEventListener("storage", sync);
-    return () => { window.removeEventListener("nodria:favorites", sync); window.removeEventListener("storage", sync); };
+    return () => {
+      window.removeEventListener("nodria:favorites", sync);
+      window.removeEventListener("nodria:compare", sync);
+      window.removeEventListener("storage", sync);
+    };
   }, [product.id]);
 
-  const toggleFavorite = () => {
-    const current = readFavorites();
-    emitFavorites(current.includes(product.id) ? current.filter((id) => id !== product.id) : [...current, product.id]);
-    setSaved(!current.includes(product.id));
+  const toggleFavorite = async () => {
+    setPreferencePending(true);
+    setPreferenceError("");
+    try {
+      if (getStorePreferencesMode() === "unknown" || getStorePreferencesMode() === "error") await refreshStorePreferences();
+      const operation = readStorePreferences().favorites.includes(product.id) ? "favorite.remove" : "favorite.add";
+      const state = await mutateStorePreferences({ operation, productId: product.id });
+      setSaved(state.favorites.includes(product.id));
+    } catch {
+      setPreferenceError("No se pudo guardar el favorito. Comprueba tu conexión e inténtalo de nuevo.");
+    } finally {
+      setPreferencePending(false);
+    }
   };
 
-  const toggleCompare = () => {
-    let ids: string[] = [];
+  const toggleCompare = async () => {
+    setPreferencePending(true);
+    setPreferenceError("");
     try {
-      const value: unknown = JSON.parse(window.localStorage.getItem(COMPARE_KEY) ?? "[]");
-      if (Array.isArray(value)) ids = value.filter((item): item is string => typeof item === "string");
-    } catch { ids = []; }
-    const next = ids.includes(product.id) ? ids.filter((id) => id !== product.id) : ids.length < 4 ? [...ids, product.id] : ids;
-    window.localStorage.setItem(COMPARE_KEY, JSON.stringify(next));
-    setCompared(next.includes(product.id));
-    window.dispatchEvent(new CustomEvent("nodria:compare"));
+      if (getStorePreferencesMode() === "unknown" || getStorePreferencesMode() === "error") await refreshStorePreferences();
+      const operation = readStorePreferences().compareProductIds.includes(product.id) ? "compare.remove" : "compare.add";
+      const state = await mutateStorePreferences({ operation, productId: product.id });
+      setCompared(state.compareProductIds.includes(product.id));
+    } catch {
+      setPreferenceError("No se pudo actualizar la comparativa. Comprueba la conexión o el límite de cuatro productos.");
+    } finally {
+      setPreferencePending(false);
+    }
   };
 
   return (
     <div className={`product-actions${compact ? " product-actions--compact" : ""}`}>
-      <button className="button button--dark add-button" type="button" disabled={product.stock < 1} onClick={() => { addToCart(product); setAdded(true); window.setTimeout(() => setAdded(false), 1700); }}>
+      <button className="button button--dark add-button" type="button" disabled={product.stock < 1} onClick={() => {
+        setAddFailed(false);
+        void addToCart(product).then(() => {
+          setAdded(true);
+          window.setTimeout(() => setAdded(false), 1700);
+        }).catch(() => {
+          setAdded(false);
+          setAddFailed(true);
+          window.setTimeout(() => setAddFailed(false), 2400);
+        });
+      }}>
         {added ? <Check size={16} /> : <ShoppingBag size={16} />}
-        {product.stock < 1 ? "No disponible" : added ? "Añadido" : "Añadir al carrito"}
+        {product.stock < 1 ? "No disponible" : addFailed ? "No se pudo guardar" : added ? "Añadido" : "Añadir al carrito"}
       </button>
-      <button aria-label={saved ? "Quitar de favoritos" : "Guardar en favoritos"} aria-pressed={saved} className={`icon-button${saved ? " is-active" : ""}`} type="button" onClick={toggleFavorite}><Heart size={17} fill={saved ? "currentColor" : "none"} /></button>
-      {!compact && <button aria-pressed={compared} className={`compare-mini${compared ? " is-active" : ""}`} type="button" onClick={toggleCompare}>{compared ? "En comparador" : "Comparar"}</button>}
+      <button aria-label={saved ? "Quitar de favoritos" : "Guardar en favoritos"} aria-pressed={saved} className={`icon-button${saved ? " is-active" : ""}`} disabled={preferencePending} title={preferenceError || undefined} type="button" onClick={() => void toggleFavorite()}><Heart size={17} fill={saved ? "currentColor" : "none"} /></button>
+      {!compact && <button aria-pressed={compared} className={`compare-mini${compared ? " is-active" : ""}`} disabled={preferencePending} title={preferenceError || undefined} type="button" onClick={() => void toggleCompare()}>{compared ? "En comparador" : "Comparar"}</button>}
+      {preferenceError && <span className="product-action-error" role="alert">{preferenceError}</span>}
     </div>
   );
 }
@@ -138,31 +308,49 @@ export function ProductActions({ product, compact = false }: { product: Product;
 export function CartPage({ checkoutEnabled }: { checkoutEnabled: boolean }) {
   const [lines, setLines] = useState<CartLine[]>([]);
   const [ready, setReady] = useState(false);
+  const [cartError, setCartError] = useState("");
   useEffect(() => {
-    const update = () => { setLines(readCart()); setReady(true); };
+    const update = () => setLines(readCart());
+    const fail = (event: Event) => {
+      const detail = (event as CustomEvent<unknown>).detail;
+      setCartError(typeof detail === "string" ? detail : "No se pudo sincronizar el carrito compartido.");
+    };
     update();
+    void refreshCart().catch(() => undefined).finally(() => setReady(true));
     window.addEventListener("nodria:cart", update);
     window.addEventListener("storage", update);
-    return () => { window.removeEventListener("nodria:cart", update); window.removeEventListener("storage", update); };
+    window.addEventListener("nodria:cart-error", fail);
+    return () => {
+      window.removeEventListener("nodria:cart", update);
+      window.removeEventListener("storage", update);
+      window.removeEventListener("nodria:cart-error", fail);
+    };
   }, []);
   const subtotal = lines.reduce((total, line) => total + line.price * line.quantity, 0);
-  const changeQuantity = (id: string, quantity: number) => publishCart(lines.map((line) => line.id === id ? { ...line, quantity: Math.min(10, quantity) } : line).filter((line) => line.quantity > 0));
-  const emptyCart = () => publishCart([]);
+  const changeQuantity = (line: CartLine, quantity: number) => {
+    setCartError("");
+    void setCartQuantity(line, quantity).catch((error: unknown) => setCartError(error instanceof Error ? error.message : "No se pudo actualizar el carrito."));
+  };
+  const emptyCart = () => {
+    setCartError("");
+    void clearCart().catch((error: unknown) => setCartError(error instanceof Error ? error.message : "No se pudo vaciar el carrito."));
+  };
 
   if (!ready) return <main className="page-wrap"><p className="eyebrow">TU SELECCIÓN</p><h1 className="page-title">Tu carrito</h1><div className="empty-state">Preparando tu selección…</div></main>;
   return (
     <main className="page-wrap cart-page">
       <p className="eyebrow">TU SELECCIÓN · {lines.reduce((total, line) => total + line.quantity, 0)} ARTÍCULOS</p>
       <h1 className="page-title">Tu carrito<span className="title-period">.</span></h1>
-      {lines.length === 0 ? <div className="empty-state"><span className="empty-mark"><ShoppingBag size={26} /></span><h2>Empieza por algo que te inspire.</h2><p>Tu selección se guarda en este navegador mientras exploras NODRIA.</p><Link className="button button--dark" href="/catalogo">Explorar tecnología</Link></div> : (
+      {cartError && <p className="checkout-error" role="alert">{cartError}</p>}
+      {lines.length === 0 ? <div className="empty-state"><span className="empty-mark"><ShoppingBag size={26} /></span><h2>Empieza por algo que te inspire.</h2><p>{getCartMode() === "shared" ? "Tu selección se guarda en tu cuenta y está disponible en tus dispositivos." : "Tu selección se guarda en este navegador mientras exploras NODRIA."}</p><Link className="button button--dark" href="/catalogo">Explorar tecnología</Link></div> : (
         <div className="cart-layout">
           <section className="cart-lines" aria-label="Artículos del carrito">
             {lines.map((line) => <article className="cart-line" key={line.id}>
               {line.image ? <Image src={line.image} alt="" width={88} height={88} unoptimized /> : <span className="cart-line-image-fallback" aria-hidden="true"><ShoppingBag size={21} /></span>}
               <div className="cart-line-info">{line.sku && <span className="mono-label">Modelo · {line.sku}</span>}{line.slug ? <Link href={`/producto/${line.slug}`}><h2>{line.name}</h2></Link> : <Link href={line.type === "builder" ? "/configurador" : "/catalogo"}><h2>{line.name}</h2></Link>}<span className="stock-status">{line.type === "builder" ? "Stock validado al confirmar" : "Disponibilidad validada al confirmar"}</span></div>
-              <div className="quantity-control" aria-label={`Cantidad de ${line.name}`}><button aria-label="Reducir cantidad" type="button" onClick={() => changeQuantity(line.id, line.quantity - 1)}>−</button><span>{line.quantity}</span><button aria-label="Aumentar cantidad" type="button" onClick={() => changeQuantity(line.id, line.quantity + 1)}>+</button></div>
+              <div className="quantity-control" aria-label={`Cantidad de ${line.name}`}><button aria-label="Reducir cantidad" type="button" onClick={() => changeQuantity(line, line.quantity - 1)}>−</button><span>{line.quantity}</span><button aria-label="Aumentar cantidad" type="button" onClick={() => changeQuantity(line, line.quantity + 1)}>+</button></div>
               <strong className="cart-line-price">{formatPrice(line.price * line.quantity)}</strong>
-              <button className="remove-line" type="button" onClick={() => changeQuantity(line.id, 0)}>Eliminar</button>
+              <button className="remove-line" type="button" onClick={() => changeQuantity(line, 0)}>Eliminar</button>
             </article>)}
             <button className="text-button clear-cart" onClick={emptyCart} type="button">Vaciar carrito</button>
           </section>

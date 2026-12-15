@@ -20,11 +20,11 @@ export type ProcessMessageInput = {
 
 /**
  * Main public entry point for NODRIA's commercial chatbot engine.
- * 100% deterministic, rule-based, and zero external AI/LLM dependencies.
+ * Motor conversacional determinista basado en reglas tecnicas y normalizacion lexica.
  */
 export function processChatbotMessage(input: ProcessMessageInput): ChatbotResponsePayload {
   const { message, context, currentPath, catalogProducts } = input;
-  const products = catalogProducts && catalogProducts.length > 0 ? catalogProducts : demoProducts;
+  const products = catalogProducts ?? demoProducts;
 
   if (!message || message.trim() === "") {
     return getInitialWelcomeMessage(currentPath);

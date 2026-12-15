@@ -275,3 +275,82 @@ select 'Ana Martín', 'ana.martin@estudioprisma.example', '+34 910 000 322', 'Es
 where not exists (
   select 1 from public.quote_inquiries where email = 'ana.martin@estudioprisma.example' and source = 'seed'
 );
+
+-- Fail fast if a reference join above silently skipped a required seed row.
+do $seed_integrity$
+declare
+  v_missing text;
+begin
+  with required_categories(slug) as (
+    values ('ordenadores'), ('componentes'), ('monitores'), ('redes'), ('telefonia'), ('almacenamiento')
+  )
+  select pg_catalog.string_agg(required.slug, ', ' order by required.slug)
+    into v_missing
+  from required_categories as required
+  left join public.categories as category on category.slug = required.slug
+  where category.id is null;
+  if v_missing is not null then
+    raise exception 'Seed is missing required categories: %', v_missing;
+  end if;
+
+  with required_product_categories(product_id, category_slug) as (
+    values
+      ('pr_fluxbook14', 'ordenadores'),
+      ('pr_foundry_s', 'ordenadores'),
+      ('pr_loom27', 'monitores'),
+      ('pr_linkmesh', 'redes'),
+      ('pr_slateair', 'telefonia'),
+      ('pr_arcssd', 'almacenamiento'),
+      ('pr_nodria_cpu_a5', 'componentes'),
+      ('pr_nodria_board_a5', 'componentes'),
+      ('pr_nodria_memory_d5', 'componentes'),
+      ('pr_nodria_case_atx', 'componentes'),
+      ('pr_nodria_psu_650', 'componentes'),
+      ('pr_nodria_nvme_1tb', 'almacenamiento')
+  )
+  select pg_catalog.string_agg(required.product_id || ' -> ' || required.category_slug, ', ' order by required.product_id)
+    into v_missing
+  from required_product_categories as required
+  left join public.products as product on product.id = required.product_id
+  left join public.categories as category on category.slug = required.category_slug
+  left join public.product_categories as membership
+    on membership.product_id = required.product_id and membership.category_id = category.id
+  where product.id is null or category.id is null or membership.product_id is null;
+  if v_missing is not null then
+    raise exception 'Seed is missing required product-category mappings: %', v_missing;
+  end if;
+
+  with required_skus(sku) as (
+    values
+      ('NOD-FB14-PRO'), ('NOD-FS-02'), ('NOD-LM27-4K'), ('NOD-LMX7-PRO'),
+      ('NOD-SA11-256'), ('NOD-ARC-2T'), ('NOD-CPU-A5-7600'), ('NOD-MB-A5-ATX'),
+      ('NOD-RAM-D5-32'), ('NOD-CASE-ATX'), ('NOD-PSU-650G'), ('NOD-SSD-NVME-1T')
+  )
+  select pg_catalog.string_agg(required.sku, ', ' order by required.sku)
+    into v_missing
+  from required_skus as required
+  left join public.product_variants as variant on variant.sku = required.sku
+  where variant.id is null;
+  if v_missing is not null then
+    raise exception 'Seed is missing required product variants: %', v_missing;
+  end if;
+
+  with required_skus(sku) as (
+    values
+      ('NOD-FB14-PRO'), ('NOD-FS-02'), ('NOD-LM27-4K'), ('NOD-LMX7-PRO'),
+      ('NOD-SA11-256'), ('NOD-ARC-2T'), ('NOD-CPU-A5-7600'), ('NOD-MB-A5-ATX'),
+      ('NOD-RAM-D5-32'), ('NOD-CASE-ATX'), ('NOD-PSU-650G'), ('NOD-SSD-NVME-1T')
+  )
+  select pg_catalog.string_agg(required.sku, ', ' order by required.sku)
+    into v_missing
+  from required_skus as required
+  left join public.product_variants as variant on variant.sku = required.sku
+  left join public.warehouses as warehouse on warehouse.code = 'MAD-CENTRAL'
+  left join public.inventory as inventory
+    on inventory.variant_id = variant.id and inventory.warehouse_id = warehouse.id
+  where variant.id is null or warehouse.id is null or inventory.variant_id is null;
+  if v_missing is not null then
+    raise exception 'Seed is missing required inventory rows or warehouse references: %', v_missing;
+  end if;
+end;
+$seed_integrity$;

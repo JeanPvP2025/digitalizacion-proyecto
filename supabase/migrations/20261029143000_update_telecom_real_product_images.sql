@@ -257,7 +257,7 @@ where id = 'tel-dig-042';
 
 update public.products
 set image_url = '/images/products/tel-dig-043.jpg',
-    image_alt = 'Fotografía comercial: Servidor Edge Fanless Industrial Advantech ARK-1220L para Inferencia IA (Advantech ARK-1220L-S6A1E)',
+    image_alt = 'Fotografía comercial: Servidor Edge Fanless Industrial Advantech ARK-1220L para Edge Computing (Advantech ARK-1220L-S6A1E)',
     updated_at = now()
 where id = 'tel-dig-043';
 

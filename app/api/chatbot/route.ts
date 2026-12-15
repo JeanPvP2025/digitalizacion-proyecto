@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
 import { getCatalogData } from "@/lib/catalog-repository";
-import { demoProducts } from "@/lib/catalog";
 import { processChatbotMessage } from "@/lib/chatbot";
 
 export const dynamic = "force-dynamic";
@@ -72,23 +71,19 @@ export async function POST(request: Request) {
 
     const { message, context, currentPath } = parseResult.data;
 
-    // Retrieve active catalog (Supabase connected or demo fallback)
-    let catalogProducts = demoProducts;
-    try {
-      const catalog = await getCatalogData();
-      if (catalog && catalog.source !== "error" && catalog.products.length > 0) {
-        catalogProducts = catalog.products;
-      }
-    } catch {
-      // In case of database read issues, gracefully fallback to local verified catalog
-      catalogProducts = demoProducts;
+    const catalog = await getCatalogData().catch(() => null);
+    if (!catalog || catalog.source === "error") {
+      return NextResponse.json(
+        { error: "El catálogo no está disponible. Inténtalo de nuevo más tarde." },
+        { status: 503, headers: { "Cache-Control": "no-store" } },
+      );
     }
 
     const response = processChatbotMessage({
       message,
       context,
       currentPath,
-      catalogProducts,
+      catalogProducts: catalog.products,
     });
 
     return NextResponse.json(

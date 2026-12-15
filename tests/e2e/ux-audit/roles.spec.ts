@@ -110,7 +110,7 @@ test("staff roles see only their authorized workspace states; superadmin views s
   await visitHeading(page, "/backoffice", /Acceso restringido/);
   await inspectResponsivePage(page, "/backoffice", "sales-manager-operations-denied", testInfo);
   await visitHeading(page, "/backoffice/inventory", /Stock por almacén/);
-  await expect(page.getByRole("status")).toContainText("fulfillment_manager ni super_admin");
+  await expect(page.getByRole("status")).toContainText("Tu cuenta no tiene permiso para consultar almacenes e inventario.");
   await inspectResponsivePage(page, "/backoffice/inventory", "sales-manager-inventory-denied", testInfo);
   await visitHeading(page, "/backoffice/reviews", /Acceso restringido/);
   await expect(page.getByRole("link", { name: "Volver a operaciones" })).toHaveAttribute("href", "/backoffice");
@@ -126,7 +126,7 @@ test("staff roles see only their authorized workspace states; superadmin views s
   }
   await visitHeading(page, "/backoffice/crm", /Acceso restringido/);
   await inspectResponsivePage(page, "/backoffice/crm", "fulfillment-manager-crm-denied", testInfo);
-  await expect(page.locator('main section[role="alert"]')).toContainText("sales_manager o super_admin");
+  await expect(page.locator('main section[role="alert"]')).toContainText("El área de ventas está reservada al personal comercial autorizado.");
 
   await signOut(page);
   await signIn(page, accountFor("catalog_manager"));

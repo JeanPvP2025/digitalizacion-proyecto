@@ -9,8 +9,12 @@ const eslintConfig = defineConfig([
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",
+    ".next-portable*/**",
     "out/**",
     "build/**",
+    "dist/**",
+    "ENTREGABLE_NODRIA/**",
+    "portable-runtime/**",
     "next-env.d.ts",
     "scratch/**",
   ]),

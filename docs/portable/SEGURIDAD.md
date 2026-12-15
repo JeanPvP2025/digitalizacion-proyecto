@@ -1,0 +1,23 @@
+# Seguridad de la edición portable
+## Límites de red
+- En LAN, Caddy escucha únicamente en la IP y el puerto seleccionados con HTTPS; Next.js escucha solo en loopback detrás del proxy.
+- PostgreSQL y PostgREST se enlazan a loopback y no se exponen directamente a otros equipos.
+- El gateway valida `Host`, origen de mutaciones, clave publicable, tamaño de cuerpos y JWT HMAC. Las rutas de datos siguen sujetas a los grants y políticas RLS de las migraciones.
+- Las contraseñas se almacenan con bcrypt en PostgreSQL; las sesiones de actualización se guardan como hash y se pueden revocar.
+- Los archivos de cuenta aceptan solo JPEG, PNG, WebP, PDF, TXT y CSV, con límite de 5 MiB por objeto, nombre sin ruta, comprobación de firma de contenido, hash SHA-256 y cuota por cuenta. En LAN/local los bytes están dentro de PostgreSQL y las funciones RPC filtran por `auth.uid()`; en online el bucket es privado y la clave de servicio se utiliza solo desde el servidor.
+- Los secretos de instalación se generan aleatoriamente y el lanzador restringe los permisos NTFS de la configuración y los datos.
+- El servicio opcional se instala solo tras una acción explícita elevada, se ejecuta como `NT AUTHORITY\LocalService` y recibe permisos limitados a esta extracción. Su ID aleatorio se guarda en la configuración privada; los scripts comprueban que el ejecutable del Service Control Manager coincide con el paquete antes de detenerlo o desinstalarlo.
+- El modo de servicio solo arranca después de reclamar el primer administrador. El monitor revisa los procesos registrados y una consulta PostgreSQL de salud; la parada de WinSW usa un marcador por instalación y `Stop-NODRIA.ps1` valida ejecutables, argumentos, PID y hora de inicio antes de detener procesos.
+- Caddy usa una CA local persistente bajo `data/Caddy`, desactiva la instalación automática de certificados raíz en el equipo servidor y no modifica almacenes de confianza. La sonda exige una cadena válida, una SAN que coincida con la IP y salud HTTP 200. Cada dispositivo cliente debe confiar expresamente en `root.crt` o usar una CA ya confiable; nunca se debe omitir la validación.
+- La recuperación portable de contraseña solo se ofrece desde una herramienta PowerShell en el equipo servidor. La contraseña se solicita en campos ocultos y se pasa al cliente `psql` por stdin; no se incluye en argumentos de proceso ni archivos. La conexión PostgreSQL se limita a `127.0.0.1`.
+- El cambio usa una función privada `SECURITY DEFINER` con `search_path` vacío, bloqueo de la fila de usuario, hash bcrypt, revocación de todas las sesiones y registro de auditoría. Los roles API no pueden ejecutar la función ni leer la tabla de auditoría; no existe endpoint web para esta operación.
+- La auditoría guarda la identidad de Windows que ejecutó la herramienta y un hash SHA-256 del correo normalizado. Ese hash es seudónimo, no anonimización. Una persona con control administrativo del servidor o de PostgreSQL puede alterar sus propios registros; el sistema operativo y los backups deben protegerse como activos de confianza.
+- El paquete fija versiones y verifica hashes SHA-256 de PostgreSQL y PostgREST; verifica la firma Authenticode de Node.js.
+## Requisitos de operación segura
+- Usa una red privada y limita el firewall al ejecutable Caddy de esta instalación, a `LocalSubnet` y al puerto HTTPS elegido.
+- El configurador de firewall comprueba reglas `Block` superpuestas antes de crear una regla `Allow`; conserva las reglas existentes y exige que un administrador revise manualmente cualquier conflicto. Un `Block` puede impedir la conexión aunque el servidor local indique que está listo.
+- No abras puertos en el router ni publiques `data/`, `config/`, `logs/` o `backups/`.
+- Conserva copias de seguridad fuera del equipo servidor y protege su acceso: incluyen datos de cuentas, negocio y archivos personales almacenados en PostgreSQL portable.
+- No introduzcas información personal real ni datos de pago. NODRIA continúa siendo una demostración académica.
+## Límites y aceptación pendiente
+LAN cifra el tráfico mediante Caddy y HTTPS con una CA local, pero no debe declararse preparado para producción hasta validar el ZIP final desde clientes externos al servidor y completar la instalación explícita de confianza en los dispositivos. El servicio dispone de instalador, supervisor y desinstalador; su ciclo de SCM aún debe pasar en el runner Windows efímero y en una instalación limpia. Siguen pendientes aceptación con hardware físico, prueba con Internet bloqueada y carga concurrente de negocio. No hay análisis antimalware y los archivos no se comparten con organizaciones.

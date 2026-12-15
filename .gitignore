@@ -15,10 +15,14 @@
 
 # next.js
 /.next/
+/.next-portable*/
 /out/
 
 # production
 /build
+/dist/
+/ENTREGABLE_NODRIA/
+/portable-runtime/
 
 # misc
 .DS_Store

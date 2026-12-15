@@ -2,8 +2,13 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
+import { assertIsolatedSupabaseApiUrl, resolveIsolatedSupabaseDatabaseContainer } from "../../e2e/isolated-local-supabase";
 
-const apiURL = "http://127.0.0.1:56401";
+const apiURL = process.env.NEXT_PUBLIC_SUPABASE_URL;
+assertIsolatedSupabaseApiUrl(apiURL);
+if (!apiURL) throw new Error("The isolated Supabase API URL is required.");
+const dbContainer = resolveIsolatedSupabaseDatabaseContainer();
+const dockerCommand = process.platform === "win32" ? "docker.exe" : "docker";
 const password = "Nodria-Fictional-B2B-2026!";
 const shipping = { fullName: "Empresa Ficticia SL", address: "Calle Ficticia 42", postalCode: "28013", city: "Madrid", countryCode: "ES" };
 const billing = { ...shipping, address: "Avenida Ficticia 19", postalCode: "28014" };
@@ -16,11 +21,7 @@ function checked<R extends { data: unknown; error: { message: string } | null }>
 }
 
 function sql(query: string) {
-  const container = process.env.B2B_TEST_CONTAINER;
-  if (container !== "supabase_db_nodria-b2b-e2e") {
-    throw new Error("The B2B suite requires its isolated test database.");
-  }
-  return execFileSync("docker.exe", ["exec", "-i", container, "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"], {
+  return execFileSync(dockerCommand, ["exec", "-i", dbContainer, "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"], {
     input: query, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"],
   }).trim();
 }

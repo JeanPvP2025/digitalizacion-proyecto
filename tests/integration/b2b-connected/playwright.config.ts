@@ -1,15 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 import path from "node:path";
+import { assertIsolatedSupabaseApiUrl } from "../../e2e/isolated-local-supabase";
 
 const baseURL = "http://127.0.0.1:4323";
-if (process.env.NEXT_PUBLIC_SUPABASE_URL !== "http://127.0.0.1:56401") {
-  throw new Error("Run the isolated B2B runner; this suite only permits Supabase on loopback port 56401.");
-}
+const supabaseApiUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+if (!supabaseApiUrl) throw new Error("The isolated Supabase API URL is required.");
+assertIsolatedSupabaseApiUrl(supabaseApiUrl);
+const testArtifacts = process.env.NODRIA_TEST_SUPABASE_WORKDIR ?? process.cwd();
 
 export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.ts",
-  outputDir: path.join(process.cwd(), ".data/b2b-connected-results"),
+  outputDir: path.join(testArtifacts, ".data/b2b-connected-results"),
   workers: 1,
   retries: 0,
   reporter: "list",
@@ -23,7 +25,7 @@ export default defineConfig({
       DEMO_MODE: "false",
       NEXT_TELEMETRY_DISABLED: "1",
       NEXT_PUBLIC_SITE_URL: baseURL,
-      NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
+      NEXT_PUBLIC_SUPABASE_URL: supabaseApiUrl,
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "",
       SUPABASE_SERVICE_ROLE_KEY: process.env.SUPABASE_SERVICE_ROLE_KEY ?? "",
       SUPABASE_SECRET_KEY: process.env.SUPABASE_SECRET_KEY ?? "",

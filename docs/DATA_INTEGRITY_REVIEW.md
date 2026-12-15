@@ -2,6 +2,26 @@
 
 > **Baseline superseded (2026-10-07):** este informe estático precede a la migración `20261007085225_database_security_invariants.sql`. Las pruebas actuales cubren payment approve/fail, reserva/liberación, fulfillment y retry de eventos mediante 60 casos pgTAP. Sigue pendiente conectar esos RPC a la API/UI; idempotency payload fingerprint y validación de dirección siguen abiertos. Ver `SECURITY.md`, `TESTING.md` y `STATUS.md` para evidencia y límites vigentes.
 
+## Revalidación contra el estado actual — 2026-12-03
+
+Este resumen reemplaza las conclusiones de octubre para el estado del código. El texto y las recomendaciones históricas de abajo se conservan como registro, no como descripción vigente.
+
+| Hallazgo histórico | Estado actual | Evidencia y límite |
+|---|---|---|
+| DI-01 Volumen B2B | Corregido en el contrato de solicitud | `lib/quotes/submit.ts` acepta las opciones actuales y preserva el volumen en `quote_inquiries.message`; `pnpm test` ejecuta la cobertura de opciones y mapeo. No existe una columna independiente `requested_volume`, por el grant de inserción anónimo limitado. |
+| DI-02 Alta de organización y membresía | Corregido en SQL | `private.create_organization` inserta organización y propietario en una transacción; la política directa limita roles y exige `added_by = auth.uid()`. Hay casos SQL, pero no se ejecutó el conjunto pgTAP completo en esta fase. |
+| DI-03 Ciclo de reservas | Implementado; revalidación SQL completa pendiente | Los RPC de pago fallido, fulfillment y cancelación liberan o consumen reservas; el runner portable actual comprueba reserva y concurrencia de checkout, no ejecuta `tests/database/security_invariants.sql` completo. |
+| DI-04 Devolución acumulada y plazo | Implementado; revalidación SQL completa pendiente | `private.request_return` bloquea el pedido/líneas, suma solicitudes no rechazadas y usa `delivered_at`. Los escenarios completos están en SQL de soporte/RMA, no se reejecutaron aquí. |
+| DI-05 Checkout demo frente a SQL | Límite de modo explícito | `/api/checkout` usa RPC/PostgreSQL cuando hay configuración Supabase, incluida la gateway portable; el modo `local-demo` con archivos se limita a desarrollo explícito y sigue siendo una simulación académica distinta. No se declaran equivalentes sus estados internos. |
+| DI-06 Ticket y mensaje inicial | Implementado en modo conectado; demo local separado | `create_support_ticket` guarda ambos elementos atómicamente y el endpoint conectado lo invoca. Las pruebas SQL/ruta específicas existen pero no se reejecutaron en esta fase. |
+| DI-07 Auditoría y movimientos | Parcial; ampliación local verificada en v42 | El ledger append-only `inventory_movements` ya conserva delta, motivo y referencia. La migración `20261203130000_audit_sensitive_domain_changes.sql` añade eventos de columnas para roles, organizaciones, CRM, cotizaciones, soporte, devoluciones y compras. La suite del ZIP v42 exacto verifica actor, operación, entidad, columnas modificadas y trigger de organización. No almacena valores; operaciones sin claims pueden no atribuir actor humano. |
+| DI-08 Dirección de checkout | Corregido en SQL | `private.is_checkout_address` valida direcciones antes de crear pedido/reserva. Los tests SQL existentes no se repitieron completos en esta fase. |
+| DI-09 Integridad del catálogo/seed | Parcialmente corregido y probado localmente | La migración `20261203120000_guard_catalog_category_cycles.sql` evita ciclos de padre incluso entre actualizaciones concurrentes y aborta si detecta ciclos existentes. v40 exacto pasó el test SQL del ciclo; el seed validó seis categorías, doce asociaciones, variantes y stock. La consistencia de cada publicación se mantiene como límite: el editor no permite cambiar `is_published`; operaciones administrativas directas aún requieren validación propia. |
+| DI-10 Snapshots de presupuestos | Implementado en el esquema y flujos actuales; pgTAP pendiente | La migración B2B conserva snapshots de producto/precio/moneda y `tests/database/crm_b2b.sql` los comprueba. Esa suite no se ejecutó en este corte. |
+| DI-11 Columnas de checkout obsoletas | Corregido y verificado localmente | `20261203100000_fix_checkout_order_item_schema.sql` se aplicó en v40; la suite exacta confirmó checkout concurrente de última unidad, idempotencia, reserva única y totales conciliados. Supabase/Vercel remotos no se modificaron ni se verificaron. |
+
+El PostgreSQL portable es efímero y aislado. El ZIP v42 exacto aplicó 35 migraciones y ejecutó la regresión del ciclo, la cobertura de auditoría y el `supabase/seed.sql` actual. El v41 exacto falló en el alta del primer administrador: el health endpoint devolvía HTTP 200 sin consultar la DB aunque PostgREST registraba errores de conexión. El gateway ahora hace una RPC de solo lectura con timeout y responde 503 ante fallo; v42 pasó launcher/signup, backup, restore y ciclo completo. Los scripts pgTAP históricos y las instancias online no forman parte de esa ejecución.
+
 **Fecha:** 2026-10-07
 **Alcance:** migración y seed iniciales, contratos de catálogo, dinero/IVA, carrito/pedido, stock reservado, idempotencia, B2B/CRM, soporte, roles y auditoría.
 **Método:** revisión estática del SQL y de sus consumidores UI/API; no se modificó SQL ni código.
@@ -104,7 +124,19 @@ El seed revisado contiene las seis variantes y referencias actuales esperadas; n
 
 **Remediación:** al emitir una oferta, guardar snapshots de identidad de producto, moneda y precio/impuestos aplicables; validar moneda de cada línea contra la cotización. Acordar si la cotización queda congelada al pasar a `sent`/`accepted` y bloquear mutaciones incompatibles o versionarlas.
 
-## Casos SQL recomendados
+### DI-11 — Checkout RPC usa columnas obsoletas de `order_items` — **Alta, corregido localmente; remoto pendiente**
+
+**Evidencia:** al ejecutar el flujo `place_order_from_checkout` en el PostgreSQL aislado del ZIP v34 con dos sesiones, ambos intentos fallaron con `42703: column "sku" of relation "order_items" does not exist`. La función reemplazada por `20261030103000_pc_builder_inventory_and_attributes.sql` insertaba `sku`/`line_tax` y escribía snapshots monetarios que el esquema actual genera automáticamente.
+
+**Causa raíz:** el cuerpo histórico de `private.place_order` no fue actualizado cuando `order_items` cambió a `product_sku`, `variant_attributes`, `line_subtotal`, `tax_amount` y `line_total` generados. Además, `current_price` ya incluye IVA; sumarlo otra vez al bruto duplicaba impuestos.
+
+**Corrección y evidencia:** `20261203100000_fix_checkout_order_item_schema.sql` conserva la API/guards existentes y usa las columnas reales, snapshots generados y descomposición neto/IVA consistente con el precio inclusivo. ZIP v35 aplicó 33 migraciones en PostgreSQL temporal y pasó dos sesiones autenticadas compitiendo por una unidad, idempotencia del ganador, ausencia de orden/reserva parcial del perdedor, carrito perdedor intacto y conciliación de cabecera contra líneas.
+
+**Límite:** no se aplicó a Supabase staging/producción y el test no recorre el checkout visual. El hallazgo DI-05 sobre la ruta de pedido demo `.data` y su contrato distinto permanece separado y no se declara resuelto por esta migración.
+
+## Casos SQL históricos y pendientes de pgTAP
+
+El siguiente plan de prueba se conserva como cobertura recomendada. La suite portable actual ejecuta de forma aislada checkout concurrente y, desde v40, el ciclo de categorías y el seed. No ejecuta en conjunto los archivos pgTAP indicados a continuación.
 
 No se ejecutaron porque no hay servidor PostgreSQL local accesible. Ejecutar en una base descartable creada con `supabase db reset`, con dos sesiones para los casos concurrentes y JWTs/roles de prueba:
 
@@ -131,7 +163,7 @@ No se ejecutaron porque no hay servidor PostgreSQL local accesible. Ejecutar en 
 - Disponibilidad DB: `Get-Command docker,supabase,psql` encontró solo `docker.exe`; `docker info --format '{{.ServerVersion}}'` falló porque no existe el pipe del daemon `dockerDesktopLinuxEngine`. No se ejecutó `supabase db reset`, `supabase db lint`, SQL, RLS tests ni tests de aplicación.
 - Sin PostgreSQL no se pudo comprobar sintaxis/compilación de PL/pgSQL, resolución de grants y propietarios, ejecución de triggers, planes/bloqueos, aislamiento entre sesiones, el comportamiento real de `SECURITY DEFINER`, aplicación del seed, ni los resultados de los casos SQL anteriores. La conclusión se limita al código estático y a los contratos visibles.
 
-## Acciones recomendadas
+## Acciones recomendadas — histórico de octubre, supersedidas por la revalidación
 
 1. Corregir inmediatamente el enum de volumen UI/API y persistirlo en el contrato B2B.
 2. Acordar los RPC de pago, liberación/consumo de stock, alta de organización y apertura de ticket con sus consumidores antes de integrar esos flujos.

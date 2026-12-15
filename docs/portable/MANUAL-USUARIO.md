@@ -1,0 +1,7 @@
+# Manual de acceso para usuarios
+1. Conecta el dispositivo a la misma red privada que el servidor.
+2. Abre en un navegador la dirección LAN y el puerto que proporciona el administrador.
+3. Inicia sesión con tu cuenta individual. El administrador asigna permisos desde las herramientas de gestión disponibles.
+4. Al terminar, cierra la sesión desde NODRIA y no compartas el enlace de acceso fuera de la red autorizada.
+Los datos operativos del catálogo, usuarios, pedidos e inventario se consultan en la base central del servidor. Tras iniciar sesión, el carrito, favoritos, comparador, búsquedas recientes y configuraciones guardadas del PC Builder se asocian a la cuenta y se pueden recuperar desde otros dispositivos. En **Mi espacio → Archivos** puedes guardar y descargar documentos privados de tu cuenta; cada archivo admite hasta 5 MiB. No compartas una cuenta entre usuarios: cada persona debe tener sus credenciales y permisos propios. Los carritos y preferencias de invitado permanecen en el navegador hasta que inicies sesión.
+El checkout es una simulación académica: no introduzcas datos de tarjeta. El modo portable no envía correos de recuperación ni realiza pagos, envíos o reembolsos reales. Si olvidas la contraseña, contacta directamente con la persona administradora del servidor para que use el procedimiento local auditado. La nueva contraseña debe entregarse por un canal seguro; no la compartas por el chat de NODRIA.

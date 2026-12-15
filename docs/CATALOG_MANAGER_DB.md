@@ -20,9 +20,12 @@ La función privada no es un endpoint PostgREST. El wrapper público no tiene pr
 
 - `tests/database/catalog_editorial_write_contract.sql`: ACL de tabla/columna, lectura conservada, grants de funciones, campo permitido, repetición, persistencia, campos protegidos, customer con metadata mutable, grant de `super_admin`, claves/tipos/longitudes inválidos y producto inexistente.
 - `tests/integration/rbac/postgres-role-action-matrix.sql`: runtime por roles PostgreSQL y grants persistidos; prueba RPC allow/deny, DML directo y lectura interna de producto no publicado.
-- Reset local reproducible: `pnpm dlx supabase@latest db reset --local --yes`.
-- pgTAP local: `pnpm dlx supabase@latest test db --local tests/database`.
-- La matriz runtime se ejecuta contra el contenedor local `supabase_db_nodria-commerce` con `psql`; todas las escrituras de fixture se revierten.
+- Estas pruebas se ejecutaron históricamente en octubre de 2026 contra Supabase
+  local; ese resultado no acredita el árbol o el stack actual.
+- Para repetir las pruebas, usa únicamente un proyecto Supabase desechable bajo
+  `%TEMP%` con id `nodria-qa-<8-hex-id>`, según
+  `tests/integration/README.md`. No resetees ni ejecutes fixtures contra
+  el contenedor compartido `supabase_db_nodria-commerce`.
 
 ## Límites
 

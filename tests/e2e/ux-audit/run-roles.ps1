@@ -1,44 +1,23 @@
 $ErrorActionPreference = "Stop"
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "../../..")).Path
-$projectId = "nodria-ux-audit"
-$workdir = Join-Path ([IO.Path]::GetTempPath()) ("nodria-ux-audit-" + [guid]::NewGuid().ToString("N"))
-$existing = & docker ps -a --filter "name=^supabase_db_$projectId$" --format "{{.Names}}"
-if ($LASTEXITCODE -ne 0) { throw "Docker is required for the isolated UX role suite." }
-if ($existing) { throw "The isolated $projectId database already exists; inspect it before retrying." }
-$portListeners = Get-NetTCPConnection -LocalPort 56801 -State Listen -ErrorAction SilentlyContinue
-if ($portListeners) { throw "Loopback port 56801 is in use; refusing to collide with another local project." }
+. (Join-Path $PSScriptRoot "../../helpers/isolated-supabase-project.ps1")
 
-New-Item -ItemType Directory -Path (Join-Path $workdir "supabase") -Force | Out-Null
-$config = [IO.File]::ReadAllText((Join-Path $repoRoot "supabase/config.toml"))
-$config = $config.Replace('project_id = "nodria-commerce"', 'project_id = "nodria-ux-audit"').Replace("562", "568")
-if ($config -notmatch '(?m)^project_id = "nodria-ux-audit"\r?$') { throw "Could not isolate the Supabase project ID." }
-[IO.File]::WriteAllText((Join-Path $workdir "supabase/config.toml"), $config)
-Copy-Item -LiteralPath (Join-Path $repoRoot "supabase/migrations") -Destination (Join-Path $workdir "supabase") -Recurse
-Copy-Item -LiteralPath (Join-Path $repoRoot "supabase/seed.sql") -Destination (Join-Path $workdir "supabase/seed.sql")
-
-$envNames = @("NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "UX_ROLE_ACCOUNTS")
+$envNames = @("NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "NODRIA_TEST_SUPABASE_WORKDIR", "UX_ROLE_ACCOUNTS")
 $previousEnv = @{}
 foreach ($name in $envNames) { $previousEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
 $exitCode = 1
+$sandbox = $null
+$cleanupOk = $true
 Push-Location $repoRoot
 try {
-  & pnpm dlx supabase@latest start --workdir $workdir --exclude "realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor" | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "Isolated Supabase startup failed." }
-  $status = & pnpm dlx supabase@latest status --workdir $workdir --output env 2>$null
-  if ($LASTEXITCODE -ne 0) { throw "Isolated Supabase status failed." }
-  $values = @{}
-  foreach ($line in $status) {
-    if ($line -match '^(API_URL|PUBLISHABLE_KEY|SECRET_KEY|SERVICE_ROLE_KEY)="(.*)"$') { $values[$Matches[1]] = $Matches[2] }
-  }
-  if ($values["API_URL"] -ne "http://127.0.0.1:56801") { throw "Refusing a Supabase URL outside the isolated loopback project." }
-  foreach ($keyName in @("PUBLISHABLE_KEY", "SECRET_KEY", "SERVICE_ROLE_KEY")) {
-    if ([string]::IsNullOrWhiteSpace($values[$keyName])) { throw "Missing local $keyName." }
-  }
+  $sandbox = New-NodriaIsolatedSupabaseProject -RepoRoot $repoRoot -Name "ux-roles"
+  $values = Start-NodriaIsolatedSupabaseProject -Project $sandbox
 
   $env:NEXT_PUBLIC_SUPABASE_URL = $values["API_URL"]
   $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = $values["PUBLISHABLE_KEY"]
   $env:SUPABASE_SECRET_KEY = $values["SECRET_KEY"]
   $env:SUPABASE_SERVICE_ROLE_KEY = $values["SERVICE_ROLE_KEY"]
+  $env:NODRIA_TEST_SUPABASE_WORKDIR = $sandbox.Workdir
   $headers = @{ apikey = $values["SERVICE_ROLE_KEY"]; Authorization = "Bearer $($values['SERVICE_ROLE_KEY'])" }
   $fixtureTag = [guid]::NewGuid().ToString("N")
   $roles = @("super_admin", "catalog_manager", "support_agent", "sales_manager", "fulfillment_manager")
@@ -59,14 +38,12 @@ try {
   & pnpm exec playwright test --config tests/e2e/ux-audit/roles.config.ts
   $exitCode = $LASTEXITCODE
 } finally {
-  & pnpm dlx supabase@latest stop --project-id $projectId --workdir $workdir --no-backup | Out-Null
-  $stopExitCode = $LASTEXITCODE
-  if ($stopExitCode -ne 0) {
-    Write-Warning "Cleanup failed for $projectId; keep its config at $workdir and stop only that isolated project manually."
-  } else {
-    Write-Host "Stopped isolated Supabase project $projectId. No local keys are written to $workdir."
+  if ($null -ne $sandbox) {
+    try { $cleanupOk = Stop-NodriaIsolatedSupabaseProject -Project $sandbox }
+    catch { $cleanupOk = $false; Write-Warning "Isolated Supabase cleanup failed: $($_.Exception.Message)" }
   }
   foreach ($name in $envNames) { [Environment]::SetEnvironmentVariable($name, $previousEnv[$name]) }
   Pop-Location
 }
+if (-not $cleanupOk -and $exitCode -eq 0) { $exitCode = 1 }
 exit $exitCode

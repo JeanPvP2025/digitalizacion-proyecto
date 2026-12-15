@@ -1,34 +1,39 @@
+param([string]$TestFilter)
+
 $ErrorActionPreference = "Stop"
+$repoRoot = (Resolve-Path (Join-Path $PSScriptRoot "../../..")).Path
+. (Join-Path $PSScriptRoot "../../helpers/isolated-supabase-project.ps1")
 
-# Read the current project's local Supabase values without writing them to a file
-# or printing them. The suite refuses non-loopback and non-project ports.
-$statusOutput = & pnpm dlx supabase@latest status --output env 2>$null
-if ($LASTEXITCODE -ne 0) {
-  throw "Supabase local status failed. Start the local Supabase project first."
-}
+$envNames = @("NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "SUPABASE_SECRET_KEY", "SUPABASE_SERVICE_ROLE_KEY", "NODRIA_TEST_SUPABASE_WORKDIR", "DEMO_MODE")
+$previousEnv = @{}
+foreach ($name in $envNames) { $previousEnv[$name] = [Environment]::GetEnvironmentVariable($name) }
+$exitCode = 1
+$sandbox = $null
+$cleanupOk = $true
+Push-Location $repoRoot
+try {
+  $sandbox = New-NodriaIsolatedSupabaseProject -RepoRoot $repoRoot -Name "checkout-connected"
+  # Credentials are read from this unique loopback stack and kept in process memory.
+  $values = Start-NodriaIsolatedSupabaseProject -Project $sandbox
 
-$values = @{}
-foreach ($line in $statusOutput) {
-  if ($line -match '^(API_URL|PUBLISHABLE_KEY|SECRET_KEY|SERVICE_ROLE_KEY)="(.*)"$') {
-    $values[$Matches[1]] = $Matches[2]
+  $env:NEXT_PUBLIC_SUPABASE_URL = $values["API_URL"]
+  $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = $values["PUBLISHABLE_KEY"]
+  $env:SUPABASE_SECRET_KEY = $values["SECRET_KEY"]
+  $env:SUPABASE_SERVICE_ROLE_KEY = $values["SERVICE_ROLE_KEY"]
+  $env:NODRIA_TEST_SUPABASE_WORKDIR = $sandbox.Workdir
+  $env:DEMO_MODE = "false"
+
+  $playwrightArgs = @("exec", "playwright", "test", "--config", "tests/e2e/checkout-connected/playwright.config.ts")
+  if (-not [string]::IsNullOrWhiteSpace($TestFilter)) { $playwrightArgs += @("--grep", $TestFilter) }
+  & pnpm @playwrightArgs
+  $exitCode = $LASTEXITCODE
+} finally {
+  if ($null -ne $sandbox) {
+    try { $cleanupOk = Stop-NodriaIsolatedSupabaseProject -Project $sandbox }
+    catch { $cleanupOk = $false; Write-Warning "Isolated Supabase cleanup failed: $($_.Exception.Message)" }
   }
+  foreach ($name in $envNames) { [Environment]::SetEnvironmentVariable($name, $previousEnv[$name]) }
+  Pop-Location
 }
-
-$apiUri = [Uri]$values["API_URL"]
-if ($apiUri.Host -notin @("127.0.0.1", "localhost", "::1") -or $apiUri.Port -ne 56201) {
-  throw "Checkout connected E2E only permits the configured local Supabase API at loopback port 56201."
-}
-foreach ($name in @("PUBLISHABLE_KEY", "SECRET_KEY", "SERVICE_ROLE_KEY")) {
-  if (-not $values.ContainsKey($name) -or [string]::IsNullOrWhiteSpace($values[$name])) {
-    throw "Supabase local status did not return the required $name value."
-  }
-}
-
-$env:NEXT_PUBLIC_SUPABASE_URL = $values["API_URL"]
-$env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = $values["PUBLISHABLE_KEY"]
-$env:SUPABASE_SECRET_KEY = $values["SECRET_KEY"]
-$env:SUPABASE_SERVICE_ROLE_KEY = $values["SERVICE_ROLE_KEY"]
-$env:DEMO_MODE = "false"
-
-& pnpm exec playwright test --config tests/e2e/checkout-connected/playwright.config.ts
-if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+if (-not $cleanupOk -and $exitCode -eq 0) { $exitCode = 1 }
+exit $exitCode

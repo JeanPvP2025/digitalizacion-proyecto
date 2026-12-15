@@ -4,9 +4,9 @@
 
 `tests/integration/auth-boundaries/run-local.ps1` exercises the local Supabase Auth and Data API boundary with access JWTs actually issued by GoTrue. The runner signs in each fictional fixture through the password grant, then sends the resulting JWT to PostgREST. It complements the SQL role/RLS scripts; it does not replace them or claim exhaustive CRUD coverage.
 
-The runner is Windows PowerShell 7 oriented because the configured local stack is named `nodria-commerce`. It requires Docker, `pnpm dlx supabase@latest`, and the project's local Supabase containers. It reads local API keys into process memory and never prints them. The service-role key is used only to provision/delete temporary Auth users, then all role and row probes use publishable-key + GoTrue access-token requests. It does not contact a remote project.
+The runner is Windows PowerShell 7 oriented. It requires Docker and Supabase local. Because it provisions and deletes Auth users and fixture rows, it now refuses the normal checkout and accepts only a disposable copy under `%TEMP%` with a unique `nodria-qa-<8-hex-id>` project id. It derives the PostgreSQL container from that id, reads local API keys into process memory, and never prints them. The service-role key provisions/deletes fictional Auth fixtures; role and row probes use publishable-key plus GoTrue access-token requests. It does not contact a hosted project.
 
-Install locked dependencies once, then run from the repository root:
+Prepare and migrate a disposable Supabase copy under `%TEMP%` as described in `tests/integration/README.md`, then run from that copy's root. The normal checkout is intentionally rejected:
 
 ```powershell
 pnpm install --frozen-lockfile

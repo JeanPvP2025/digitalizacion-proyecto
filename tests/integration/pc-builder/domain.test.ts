@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import referenceCatalog from "@/lib/catalog-data/verified-reference-products.json";
 import { checkBuildCompatibility, pcBuilderCategories } from "@/lib/pc-builder/compatibility";
 import { toCheckoutCartItems, toPcBuilderCartLines } from "@/lib/pc-builder/cart";
 import { mapPcBuilderRows, type PcBuilderCatalogRows } from "@/lib/pc-builder/catalog-mapping";
@@ -48,6 +49,13 @@ function buildSelection() {
 }
 
 describe("PC Builder catalogue contract and compatibility", () => {
+  it("uses the bundled photo for a known reference URL", () => {
+    const rows = catalogRows(["cpu"]);
+    const reference = referenceCatalog.products[0]!;
+    rows.products[0]!.image_url = reference.imageUrl;
+    expect(mapPcBuilderRows(rows).components[0]?.imageUrl).toBe(`/images/pc-builder/${reference.id}.jpg`);
+  });
+
   it("maps published, active EUR variants with their own verified product image and structured attributes", () => {
     const rows = catalogRows();
     rows.products.push({ id: "hidden", slug: "hidden", name: "No publicada", brand: "Fabricante real de prueba", summary: "", image_url: "https://thumb.pccomponentes.com/w-530-530/articles/hidden.jpg", image_alt: "Imagen oculta", is_published: false });

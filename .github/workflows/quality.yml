@@ -1,0 +1,90 @@
+name: NODRIA quality gates
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nodria-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+
+      - name: Capture pnpm lockfile checksum
+        id: lockfile-before
+        run: echo "sha256=$(sha256sum pnpm-lock.yaml | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0 (signed release)
+        with:
+          version: 10.32.1
+          run_install: false
+
+      - name: Verify pinned pnpm
+        env:
+          LOCKFILE_SHA256: ${{ steps.lockfile-before.outputs.sha256 }}
+        run: |
+          test "$(pnpm --version)" = "10.32.1"
+          test "$(sha256sum pnpm-lock.yaml | cut -d' ' -f1)" = "$LOCKFILE_SHA256"
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+          package-manager-cache: false
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Audit production and development dependencies
+        run: pnpm audit --registry=https://registry.npmjs.org
+
+      - name: Generate Next.js route types
+        run: pnpm exec next typegen
+        env:
+          DEMO_MODE: "true"
+          NEXT_PUBLIC_SUPABASE_URL: ""
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ""
+          NEXT_TELEMETRY_DISABLED: "1"
+
+      - name: TypeScript
+        run: pnpm exec tsc --noEmit
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: Unit and route tests
+        run: pnpm test
+
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: End-to-end tests
+        run: pnpm test:e2e
+
+      - name: Production build
+        run: pnpm build
+        env:
+          DEMO_MODE: "true"
+          NEXT_PUBLIC_SUPABASE_URL: ""
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ""
+          NEXT_PUBLIC_SITE_URL: https://nodria-academico.vercel.app
+          NEXT_TELEMETRY_DISABLED: "1"
+
+  windows-runner-safety:
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+
+      - name: Validate PowerShell syntax and isolated runner ownership
+        shell: pwsh
+        run: ./tests/helpers/verify-isolated-runner-safety.ps1

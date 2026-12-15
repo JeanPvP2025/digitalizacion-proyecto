@@ -3,18 +3,13 @@ import { z } from "zod";
 import { consolidateCheckoutItems, CheckoutCartError, resolveCheckoutCartItems, type CheckoutVariantRow } from "@/lib/commerce/cart";
 import { checkoutItemSelectorError, checkoutRequestSchema, type CheckoutPaymentStatus, type CheckoutRequest } from "@/lib/commerce/contracts";
 import { getCheckoutMode } from "@/lib/commerce/mode";
+import { shouldUseSecureCookies } from "@/lib/runtime/mode";
 import { demoProducts } from "@/lib/catalog";
 import { consumeRateLimit } from "@/lib/server/rate-limit";
 import { DemoOrderIdempotencyConflict, persistDemoOrder, type DemoOrderRecord } from "@/lib/server/demo-orders";
 import { DEMO_SESSION_COOKIE, signDemoSession, verifyDemoSession } from "@/lib/server/demo-session";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getVerifiedReferenceBuilderCatalog } from "@/lib/pc-builder/reference-catalog";
-import {
-  createSupabasePaymentAdminClient,
-  getDemoPaymentEventId,
-  toDatabaseDemoPaymentOutcome,
-  type DemoPaymentOutcome,
-} from "@/lib/commerce/payment-admin";
 
 const demoOrderStatusSchema = z.enum(["confirmed", "payment_processing", "pending"]);
 const databaseOrderStatusSchema = z.enum(["pending_payment", "paid", "processing", "shipped", "delivered", "cancelled", "refunded"]);
@@ -149,53 +144,24 @@ async function loadSellableCheckoutVariants(
   return [...sellableVariants.values()];
 }
 
-async function getOrCreateActiveCart(supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>, userId: string) {
-  const findCart = async () => {
-    const { data, error } = await supabase.from("carts")
-      .select("id")
-      .eq("user_id", userId)
-      .eq("status", "active")
-      .maybeSingle();
-    if (error) throw error;
-    if (!data) return null;
-    const id = cartIdSchema.parse(data.id);
-    return { id };
-  };
-
-  const existing = await findCart();
-  if (existing) return existing;
-
-  const { data, error } = await supabase.from("carts")
-    .insert({ user_id: userId, status: "active", currency: "EUR" })
-    .select("id")
-    .single();
-  if (!error && data) return { id: cartIdSchema.parse(data.id) };
-
-  // A parallel checkout may win the partial unique index for one active cart per user.
-  if (error?.code === "23505") {
-    const racedCart = await findCart();
-    if (racedCart) return racedCart;
-  }
+async function getOrCreateActiveCart(supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>) {
+  const { data, error } = await supabase.rpc("get_or_create_my_cart");
   if (error) throw error;
-  throw new Error("Supabase did not return the created cart.");
+  return { id: cartIdSchema.parse(data) };
 }
 
 async function resolveConnectedPayment(
-  paymentAdmin: NonNullable<ReturnType<typeof createSupabasePaymentAdminClient>>,
+  supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>,
   orderId: string,
-  userId: string,
   idempotencyKey: string,
-  paymentMethod: DemoPaymentOutcome,
 ) {
-  const paymentEventId = getDemoPaymentEventId(userId, idempotencyKey, paymentMethod);
-  const { data, error } = await paymentAdmin.rpc("resolve_demo_payment", {
+  const { data, error } = await supabase.rpc("resolve_my_demo_payment", {
     p_order_id: orderId,
-    p_outcome: toDatabaseDemoPaymentOutcome(paymentMethod),
-    p_event_id: paymentEventId,
+    p_idempotency_key: idempotencyKey,
   });
   if (error) throw error;
   const parsed = rpcPaymentStatusSchema.safeParse(data);
-  if (!parsed.success) throw new Error("Supabase returned an invalid resolve_demo_payment response.");
+  if (!parsed.success) throw new Error("Supabase returned an invalid resolve_my_demo_payment response.");
   return parsed.data;
 }
 
@@ -239,14 +205,6 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
     return NextResponse.json({ error: "Inicia sesión para finalizar el pedido." }, { status: 401 });
   }
   const userId = authData.user.id;
-  const paymentMethod: DemoPaymentOutcome = "approved";
-
-  // The RPC is intentionally limited to service_role. Resolve its outcome only
-  // after authenticating the customer through the publishable-key session.
-  const paymentAdmin = createSupabasePaymentAdminClient();
-  if (!paymentAdmin) {
-    return NextResponse.json({ error: "No se pudo preparar el pedido de forma segura. No se ha creado; inténtalo más tarde." }, { status: 503 });
-  }
 
   if (!consumeRateLimit(`checkout:user:${userId}`, MAX_ATTEMPTS_PER_MINUTE, 60_000)) {
     return NextResponse.json({ error: "Has realizado demasiados intentos. Espera un minuto y vuelve a probar." }, { status: 429 });
@@ -279,7 +237,7 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
     const existing = existingResult.data[0];
     if (existing) {
       const paymentState = await resolveConnectedPayment(
-        paymentAdmin, existing.order_id, userId, checkout.idempotencyKey, paymentMethod,
+        supabase, existing.order_id, checkout.idempotencyKey,
       );
       if (paymentState === "pending") {
         return NextResponse.json({ error: "El pago sigue procesándose. Conserva esta referencia y vuelve a intentar confirmar el pedido." }, { status: 503 });
@@ -288,7 +246,7 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
         ? "approved"
         : paymentState === "failed"
           ? "declined"
-          : paymentMethod;
+          : "approved";
       const existingOrder = databaseOrderSchema.parse({
         id: existing.order_id,
         order_number: existing.order_number,
@@ -303,7 +261,7 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
       return supabaseOrderResponse(existingOrder, checkout.idempotencyKey, paymentStatus, 200);
     }
 
-    const cart = await getOrCreateActiveCart(supabase, userId);
+    const cart = await getOrCreateActiveCart(supabase);
     const { data: rpcData, error: rpcError } = await supabase.rpc("place_order_from_checkout", {
       p_cart_id: cart.id,
       p_idempotency_key: checkout.idempotencyKey,
@@ -323,7 +281,7 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
       currency: row.currency,
     };
     const paymentState = await resolveConnectedPayment(
-      paymentAdmin, row.order_id, userId, checkout.idempotencyKey, paymentMethod,
+      supabase, row.order_id, checkout.idempotencyKey,
     );
     if (paymentState === "pending") {
       return NextResponse.json({ error: "El pedido se ha guardado y el pago sigue procesándose. Conserva esta referencia y vuelve a intentar confirmar." }, { status: 503 });
@@ -332,7 +290,7 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
       ? "approved"
       : paymentState === "failed"
         ? "declined"
-        : paymentMethod;
+        : "approved";
     resolvedOrder.status = paymentState === "paid"
       ? "paid"
       : paymentState === "failed"
@@ -474,7 +432,12 @@ async function createDemoOrder(checkout: DemoRequestWithRequest) {
         sameSite: "lax",
         path: "/",
         maxAge: 86400 * 30,
-        secure: process.env.NODE_ENV === "production",
+        secure: shouldUseSecureCookies({
+          portableRuntime: process.env.NODRIA_PORTABLE_RUNTIME,
+          networkMode: process.env.NODRIA_NETWORK_MODE,
+          nodeEnvironment: process.env.NODE_ENV,
+          secureCookies: process.env.NODRIA_SECURE_COOKIES,
+        }),
       });
       response.cookies.delete("nodria_demo_email");
       response.cookies.delete("nodria_demo_name");

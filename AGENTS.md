@@ -21,3 +21,11 @@ Este repositorio construye NODRIA, un producto académico de comercio tecnológi
 - No expongas secretos, service-role keys ni credenciales de pago. Los datos de demo deben ser ficticios y nunca deben solicitar números reales de tarjeta.
 - Los cambios de base de datos deben ser migraciones reproducibles y acordadas con el ownership documentado en `docs/WORKSTREAMS.md`. Antes de editar una superficie compartida o sensible, coordina el contrato y evita editar simultáneamente los mismos archivos.
 - Al completar una unidad de trabajo, actualiza el estado y las decisiones afectadas; informa objetivo, archivos, cambios de contrato, verificaciones, riesgos y siguientes pasos.
+
+<!-- BEGIN:nextjs-agent-upgrade -->
+
+## Next.js upgrade reminders
+
+Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
+
+<!-- END:nextjs-agent-upgrade -->

@@ -1,0 +1,130 @@
+name: NODRIA portable release verification
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - codex/nodria-release-candidate
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nodria-portable-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  windows-portable:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      NODRIA_PORTABLE_BUILD_DIR: .next-portable-ci
+      NODRIA_PORTABLE_OUTPUT_NAME: NODRIA-Portable-LAN-${{ github.sha }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@1af3b93b6815bc44a9784bd300feb67ff0d1eeb3 # v6.0.0
+
+      - name: Capture pnpm lockfile checksum
+        id: lockfile-before
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash -LiteralPath 'pnpm-lock.yaml' -Algorithm SHA256).Hash.ToLowerInvariant()
+          "sha256=$hash" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v5.0.0 (signed release)
+        with:
+          version: 10.32.1
+          run_install: false
+
+      - name: Verify pinned pnpm
+        shell: pwsh
+        env:
+          LOCKFILE_SHA256: ${{ steps.lockfile-before.outputs.sha256 }}
+        run: |
+          $actual = (pnpm --version).Trim()
+          if ($actual -ne '10.32.1') { throw "Expected pnpm 10.32.1; received $actual" }
+          $lockfileHash = (Get-FileHash -LiteralPath 'pnpm-lock.yaml' -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($lockfileHash -ne $env:LOCKFILE_SHA256) { throw 'pnpm setup changed pnpm-lock.yaml before install' }
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run code quality gates
+        run: |
+          pnpm audit --registry=https://registry.npmjs.org
+          pnpm exec next typegen
+          pnpm exec tsc --noEmit
+          pnpm lint
+          pnpm test
+        env:
+          DEMO_MODE: "true"
+          NEXT_PUBLIC_SUPABASE_URL: ""
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ""
+          NEXT_TELEMETRY_DISABLED: "1"
+
+      - name: Download verified portable runtimes
+        run: pnpm portable:runtime
+
+      - name: Build standalone application
+        run: pnpm portable:build
+        env:
+          DEMO_MODE: "true"
+
+      - name: Package portable release
+        run: pnpm portable:package .next-portable-ci
+
+      - name: Install Chromium for portable browser checks
+        run: pnpm exec playwright install chromium
+
+      - name: Test the exact ZIP in a fresh extraction
+        shell: pwsh
+        run: |
+          $package = "dist/NODRIA-Portable-LAN-$env:GITHUB_SHA.zip"
+          $testLog = "$package.PORTABLE-TEST.log"
+          pnpm portable:test -- --package $package 2>&1 | Tee-Object -FilePath $testLog
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        env:
+          NODRIA_TEST_WINDOWS_SERVICE: "true"
+          NODRIA_TEST_LOAD: "true"
+
+      - name: Record checksum and verification evidence
+        shell: pwsh
+        run: |
+          $package = "dist/NODRIA-Portable-LAN-$env:GITHUB_SHA.zip"
+          $artifact = Get-Item -LiteralPath $package
+          $sha256 = (Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$sha256  $($artifact.Name)" | Set-Content -LiteralPath "$package.sha256" -Encoding ascii
+          $report = @"
+          # NODRIA portable artifact verification
+
+          - Result: PASS (the exact ZIP extraction test completed successfully)
+          - Source commit: $env:GITHUB_SHA
+          - Workflow run: $env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID
+          - Runner: Windows Server 2022 x64
+          - Artifact: $($artifact.Name)
+          - Size: $($artifact.Length) bytes
+          - SHA-256: $sha256
+          - Runtime checks: pinned Node.js, PostgreSQL and PostgREST provenance was validated by the packager.
+          - Test details: see $($artifact.Name).PORTABLE-TEST.log; the test ran against this exact ZIP after extraction.
+          - Environment: demo build with blank public Supabase configuration; no production deployment or database writes were performed.
+          "@
+          $report | Set-Content -LiteralPath "$package.VERIFICATION.md" -Encoding utf8
+
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: NODRIA-Portable-LAN-${{ github.sha }}
+          path: |
+            dist/NODRIA-Portable-LAN-${{ github.sha }}.zip
+            dist/NODRIA-Portable-LAN-${{ github.sha }}.zip.sha256
+            dist/NODRIA-Portable-LAN-${{ github.sha }}.zip.VERIFICATION.md
+            dist/NODRIA-Portable-LAN-${{ github.sha }}.zip.PORTABLE-TEST.log
+          if-no-files-found: error
+          retention-days: 30

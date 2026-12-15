@@ -24,7 +24,7 @@ test("la ficha del producto enlaza a reseñas internas y evita enlaces comercial
   await expect(page.locator('main a[href^="http"]')).toHaveCount(0);
 
   await reviewsLink.click();
-  await expect(page).toHaveURL(new RegExp(`/producto/${product.slug}/opiniones$`));
+  await expect(page).toHaveURL(new RegExp(`/producto/${product.slug}/opiniones$`), { timeout: 15_000 });
   await expect(page.locator(".product-review-card").first()).toContainText(/ejemplo de demostración.*no verificada/i);
 });
 

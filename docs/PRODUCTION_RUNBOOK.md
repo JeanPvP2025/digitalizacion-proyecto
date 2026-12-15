@@ -1,5 +1,19 @@
 # Runbook de la tienda de demostración NODRIA
 
+## Preparación del candidato de diciembre de 2026
+
+El proyecto Vercel `nodria-academico` conecta con Supabase `nodria-staging` (`ypnhdxpejcbcyjiosrhf`). El ledger remoto sigue sin representar el historial heredado completo, por lo que cada cambio de esquema exige revisar el estado remoto real y no ejecutar migraciones históricas a ciegas. El 15-12-2026 se aplicó la migración aditiva del checkout descrita abajo y se verificaron los grants de su RPC. No se consultaron ni alteraron filas de pedidos.
+
+Vercel tiene las variables públicas de Supabase, pero no `SUPABASE_SECRET_KEY` ni `SUPABASE_SERVICE_ROLE_KEY`. El checkout B2C usa `resolve_my_demo_payment`, una RPC autenticada y limitada al propietario del pedido, por lo que no necesita credencial privilegiada. La edición online de archivos privados sí requiere `SUPABASE_SECRET_KEY` como secreto de servidor. No copiarla a variables `NEXT_PUBLIC_*`, al repositorio ni al chat. Antes de validar archivos, configurar esa variable en el entorno correspondiente y probarla con una cuenta autorizada.
+
+La migración `20261215120000_authenticated_customer_demo_payment.sql` añade `public.resolve_my_demo_payment` y ya fue aplicada al Supabase conectado a Vercel. La introspección confirmó `search_path` vacío y EXECUTE solo para `authenticated` (denegado a `anon` y `service_role`). La implementación espera el despliegue web para completar la verificación de extremo a extremo con una cuenta autorizada. Las migraciones históricas de catálogo editadas requieren comparación de datos y no deben repetirse automáticamente. Para futuros cambios, verificar una copia restaurable, ensayar contra una base aislada y conciliar el esquema remoto antes de cualquier operación.
+
+Promover a Production solo después de superar la suite del ZIP exacto, verificar Auth, RLS, checkout, Storage y la recuperación en el entorno conectado y comprobar los criterios de aceptación LAN pendientes. Mantener el despliegue anterior disponible para rollback de aplicación. El rollback de aplicación por sí solo no restaura el esquema.
+
+El diagnóstico de Supabase del 15 de diciembre advierte que la protección de contraseñas filtradas está desactivada. Revisar su disponibilidad y activarla en Auth antes de la aceptación. También señala 13 funciones `SECURITY DEFINER` ejecutables por usuarios autenticados y 8 grupos de políticas permisivas múltiples. Revisar los controles de rol y propiedad de cada función, incluidos los delegados privados, y medir las políticas antes de cambiar permisos. La advertencia por sí sola no demuestra una escalada de privilegios.
+
+> **Estado del hosting actualizado 2026-12-15:** Vercel `nodria-academico` en `https://nodria-academico.vercel.app` sirve Production desde `main`; el deployment de producción aún contiene la revisión anterior. El smoke público de la revisión anterior verificó HTTP 200 en rutas públicas y búsqueda. El proyecto Netlify anterior fue eliminado. La RPC para corregir checkout ya está aplicada con ACL verificada, pero no se ha desplegado el handler actualizado ni completado un pedido autenticado online. No afirmar que el checkout alojado está arreglado hasta que el despliegue nuevo y esa prueba terminen.
+
 ## Alcance
 
 NODRIA es una tienda académica ficticia con catálogo, carrito y pedidos internos. Los precios/modelos/fotos corresponden a productos reales; stock, cuentas, pedidos y reseñas son datos de demostración. El checkout aprueba automáticamente una pasarela ficticia, sin cargos, tarjetas ni envíos. Vercel Production usa `https://nodria-academico.vercel.app`.
@@ -64,7 +78,7 @@ En Production, comprueba que existen y que el último redeploy se hizo después 
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | URL API del proyecto Supabase | Pública por diseño |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key activa del mismo proyecto | Pública por diseño; necesita el prefijo `NEXT_PUBLIC_` |
-| `SUPABASE_SECRET_KEY` | Solo si el flujo server-side la necesita para el pago demo | Privada, sin `NEXT_PUBLIC_` |
+| `SUPABASE_SECRET_KEY` | Requerida para checkout conectado y almacenamiento de archivos; se admite `SUPABASE_SERVICE_ROLE_KEY` como alternativa | Privada, sin `NEXT_PUBLIC_` |
 | `NEXT_PUBLIC_SITE_URL` | `https://nodria-academico.vercel.app` | Pública |
 | `DEMO_MODE` | `false` en Production | No habilitar persistencia de archivos en Vercel |
 

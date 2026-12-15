@@ -31,19 +31,18 @@ Ambos archivos envuelven usuarios, grants, organizaciones, tickets, productos, p
 | Fixtures aisladas | **Completa** | Los dos scripts hacen rollback y comprueban ausencia de filas de prueba. |
 | HTTP GoTrue → JWT firmado → PostgREST | **Bloqueada para este gate** | No se ejercitó la capa HTTP ni emisión/verificación de tokens; los SQL gates simulan los claims y roles que PostgREST entrega a PostgreSQL. Requiere un harness Auth/PostgREST dedicado antes de declarar la frontera HTTP completa. |
 
-## Comandos y resultados
+## Comandos y resultados históricos
 
-Ejecutados contra el contenedor local `supabase_db_nodria-commerce`, sin resetear ni modificar datos persistentes:
+El 7 de octubre de 2026 se ejecutaron cinco gates contra el stack local de aquel
+corte; los cinco terminaron con código 0. Es evidencia histórica, no una
+instrucción vigente para repetirlos. Se retiraron los ejemplos que apuntaban
+directamente al contenedor fijo `supabase_db_nodria-commerce` porque pueden operar sobre una base local compartida.
 
-```powershell
-Get-Content tests/integration/rbac/postgres-role-action-matrix.sql -Raw | docker exec -i supabase_db_nodria-commerce psql -U postgres -d postgres -v ON_ERROR_STOP=1
-Get-Content tests/integration/auth-boundaries/postgres-role-escalation.sql -Raw | docker exec -i supabase_db_nodria-commerce psql -U postgres -d postgres -v ON_ERROR_STOP=1
-Get-Content tests/integration/postgres-rls.sql -Raw | docker exec -i supabase_db_nodria-commerce psql -U postgres -d postgres -v ON_ERROR_STOP=1
-Get-Content tests/integration/security/postgres-object-isolation.sql -Raw | docker exec -i supabase_db_nodria-commerce psql -U postgres -d postgres -v ON_ERROR_STOP=1
-Get-Content tests/integration/support-rma/postgres.sql -Raw | docker exec -i supabase_db_nodria-commerce psql -U postgres -d postgres -v ON_ERROR_STOP=1
-```
-
-Los cinco comandos terminaron con código 0; los dos tests nuevos imprimieron `role/action RBAC matrix passed` y `auth role-escalation boundary passed`. Los tres gates previos (`postgres-rls`, `postgres-object-isolation`, `support-rma`) también pasaron sin cambios en sus archivos. Typecheck, lint y Vitest no se ejecutaron porque el cambio solo añade SQL runtime y documentación.
+Para repetir SQL/RBAC, usa únicamente una copia desechable bajo `%TEMP%`
+con project id único y las instrucciones actuales de
+`tests/integration/README.md`. El stack Docker no estuvo disponible en
+la revisión del 12 de diciembre de 2026, por lo que estos gates no se repitieron
+en ese corte.
 
 ## Decisiones, riesgos y siguientes pasos
 

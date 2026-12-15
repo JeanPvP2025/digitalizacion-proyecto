@@ -16,13 +16,9 @@ import { toPcBuilderCartLines } from "@/lib/pc-builder/cart";
 import { addBuilderLinesToCart } from "@/components/storefront/store-interactions";
 import {
   MAX_SAVED_PC_BUILDS,
-  PC_BUILDER_SAVED_KEY,
-  prependSavedPcBuild,
-  readSavedPcBuilds,
-  removeSavedPcBuild,
-  writeSavedPcBuilds,
   type SavedPcBuild,
 } from "@/lib/pc-builder/saved-builds";
+import { getStorePreferencesMode, mutateStorePreferences, readStorePreferences, refreshStorePreferences } from "@/lib/storefront/store-preferences";
 
 const categoryTitle: Record<PcBuilderCategory, string> = {
   cpu: "Procesador",
@@ -92,37 +88,39 @@ export function PcBuilder({ catalog }: { catalog: PcBuilderCatalog }) {
   const [activeSavedId, setActiveSavedId] = useState<string | null>(null);
   const [activeCategory, setActiveCategory] = useState<PcBuilderCategory>("cpu");
   const [notice, setNotice] = useState("");
+  const [savingBuild, setSavingBuild] = useState(false);
+  const [preferencesMode, setPreferencesMode] = useState(getStorePreferencesMode());
 
   useEffect(() => {
     let firstRead = true;
     const syncSavedBuilds = () => {
-      try {
-        const result = readSavedPcBuilds(window.localStorage);
-        setSavedBuilds(result.builds);
-        if (firstRead && result.builds[0]) {
-          setSelection(result.builds[0].selection);
-          setActiveSavedId(result.builds[0].id);
-          const savedResult = checkBuildCompatibility(result.builds[0].selection, catalog.components);
-          setActiveCategory(savedResult.missingCategories[0] ?? pcBuilderCategories[0]);
-          setNotice("Se recuperó «" + result.builds[0].name + "» desde este navegador.");
-        } else if (result.invalidEntries > 0) {
-          setNotice("Se omitió un guardado que no se pudo leer. Las demás configuraciones siguen disponibles.");
-        }
-        firstRead = false;
-      } catch {
-        setNotice("Este navegador no permite leer configuraciones guardadas.");
-        firstRead = false;
+      const current = readStorePreferences();
+      setSavedBuilds(current.savedBuilds);
+      setPreferencesMode(getStorePreferencesMode());
+      if (firstRead && current.savedBuilds[0]) {
+        setSelection(current.savedBuilds[0].selection);
+        setActiveSavedId(current.savedBuilds[0].id);
+        const savedResult = checkBuildCompatibility(current.savedBuilds[0].selection, catalog.components);
+        setActiveCategory(savedResult.missingCategories[0] ?? pcBuilderCategories[0]);
+        setNotice("Se recuperó «" + current.savedBuilds[0].name + "».");
       }
+      firstRead = false;
     };
-    syncSavedBuilds();
     const onStorage = (event: StorageEvent) => {
-      if (event.key === null || event.key === PC_BUILDER_SAVED_KEY) syncSavedBuilds();
+      if (event.key === null) syncSavedBuilds();
     };
+    const preferenceFailed = () => setNotice("No se pudieron sincronizar tus montajes guardados.");
     window.addEventListener("storage", onStorage);
     window.addEventListener("nodria:pc-builds", syncSavedBuilds);
+    window.addEventListener("nodria:store-preferences-error", preferenceFailed);
+    void refreshStorePreferences().then(syncSavedBuilds).catch(() => {
+      setPreferencesMode(getStorePreferencesMode());
+      setNotice("No se pudieron sincronizar tus montajes. Comprueba la conexión e inténtalo de nuevo.");
+    });
     return () => {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("nodria:pc-builds", syncSavedBuilds);
+      window.removeEventListener("nodria:store-preferences-error", preferenceFailed);
     };
   }, [catalog.components]);
 
@@ -185,10 +183,11 @@ export function PcBuilder({ catalog }: { catalog: PcBuilderCatalog }) {
     advanceCategory();
   }
 
-  function saveBuild() {
+  async function saveBuild() {
     if (selectedComponents.length === 0) return;
+    setSavingBuild(true);
     try {
-      const existing = readSavedPcBuilds(window.localStorage).builds;
+      const existing = readStorePreferences().savedBuilds;
       const name = activeSavedId
         ? existing.find((build) => build.id === activeSavedId)?.name ?? "Configuración " + (existing.length + 1)
         : "Configuración " + (existing.length + 1);
@@ -198,14 +197,15 @@ export function PcBuilder({ catalog }: { catalog: PcBuilderCatalog }) {
         savedAt: new Date().toISOString(),
         selection,
       };
-      const next = prependSavedPcBuild(existing, build);
-      if (!writeSavedPcBuilds(window.localStorage, next)) throw new Error("storage unavailable");
-      setSavedBuilds(next);
+      const next = await mutateStorePreferences({ operation: "build.upsert", build });
+      setSavedBuilds(next.savedBuilds);
+      setPreferencesMode(getStorePreferencesMode());
       setActiveSavedId(build.id);
-      setNotice("«" + build.name + "» se guardó en este navegador con las referencias seleccionadas.");
-      window.dispatchEvent(new Event("nodria:pc-builds"));
+      setNotice("«" + build.name + "» se guardó " + (getStorePreferencesMode() === "shared" ? "en tu cuenta y está disponible en tus dispositivos." : "en este navegador."));
     } catch {
-      setNotice("Este navegador no permitió guardar la configuración. Puedes seguir usándola en esta visita.");
+      setNotice("No se pudo guardar la configuración. Comprueba la conexión e inténtalo de nuevo.");
+    } finally {
+      setSavingBuild(false);
     }
   }
 
@@ -217,16 +217,14 @@ export function PcBuilder({ catalog }: { catalog: PcBuilderCatalog }) {
     setNotice("Se recuperó «" + build.name + "». Las referencias que ya no aparezcan requieren revisión.");
   }
 
-  function deleteBuild(id: string) {
+  async function deleteBuild(id: string) {
     try {
-      const next = removeSavedPcBuild(readSavedPcBuilds(window.localStorage).builds, id);
-      if (!writeSavedPcBuilds(window.localStorage, next)) throw new Error("storage unavailable");
-      setSavedBuilds(next);
+      const next = await mutateStorePreferences({ operation: "build.remove", id });
+      setSavedBuilds(next.savedBuilds);
       if (activeSavedId === id) setActiveSavedId(null);
       setNotice("Configuración guardada eliminada.");
-      window.dispatchEvent(new Event("nodria:pc-builds"));
     } catch {
-      setNotice("Este navegador no permitió eliminar la configuración.");
+      setNotice("No se pudo eliminar la configuración. Comprueba la conexión e inténtalo de nuevo.");
     }
   }
 
@@ -250,10 +248,14 @@ export function PcBuilder({ catalog }: { catalog: PcBuilderCatalog }) {
   const hasOutOfStockComponents = selectedComponents.some((component) => component.stock !== undefined && component.stock <= 0);
   const canAddToCart = buildComplete && !hasCompatibilityErrors && !hasOutOfStockComponents && selectedComponents.length > 0;
 
-  function addBuildToCart() {
+  async function addBuildToCart() {
     if (!canAddToCart) return;
-    addBuilderLinesToCart(toPcBuilderCartLines(selectedComponents));
-    setNotice("Montaje añadido al carrito. El stock se validará al confirmar el pedido.");
+    try {
+      await addBuilderLinesToCart(toPcBuilderCartLines(selectedComponents));
+      setNotice("Montaje añadido al carrito. El stock se validará al confirmar el pedido.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "No se pudo guardar el montaje en el carrito.");
+    }
   }
 
   return (
@@ -487,25 +489,25 @@ export function PcBuilder({ catalog }: { catalog: PcBuilderCatalog }) {
             <button className={styles.saveButton} onClick={addBuildToCart} type="button" disabled={!canAddToCart}>
               <ShoppingBag size={15} /> Añadir montaje al carrito
             </button>
-            <button className={styles.saveButton} onClick={saveBuild} type="button" disabled={selectedComponents.length === 0}>
-              <Save size={15} /> Guardar montaje
+            <button className={styles.saveButton} onClick={() => void saveBuild()} type="button" disabled={selectedComponents.length === 0 || savingBuild}>
+              <Save size={15} /> {savingBuild ? "Guardando…" : "Guardar montaje"}
             </button>
             <button className={styles.resetButton} onClick={resetSelection} type="button">Empezar de nuevo</button>
           </div>
 
-          <section className={styles.saved} aria-label="Montajes guardados en este navegador">
+          <section className={styles.saved} aria-label={preferencesMode === "shared" ? "Montajes guardados en tu cuenta" : "Montajes guardados en este navegador"}>
             <div className={styles.savedHeader}>
               <h3>Montajes guardados</h3>
               <small>{savedBuilds.length}/{MAX_SAVED_PC_BUILDS}</small>
             </div>
             {savedBuilds.length === 0 ? (
-              <p className={styles.savedEmpty}>Tus montajes quedan guardados solo en este navegador.</p>
+              <p className={styles.savedEmpty}>{preferencesMode === "shared" ? "Tus montajes guardados en la cuenta aparecerán aquí." : "Los montajes de invitado quedan en este navegador hasta que inicies sesión."}</p>
             ) : savedBuilds.map((build) => (
               <article className={styles.savedItem + (activeSavedId === build.id ? " " + styles.savedActive : "")} key={build.id}>
                 <button type="button" onClick={() => restoreBuild(build)} aria-current={activeSavedId === build.id ? "true" : undefined}>
                   <strong>{build.name}</strong><span>{savedBuildDescription(build, catalog.components)}</span>
                 </button>
-                <button className={styles.savedDelete} type="button" aria-label={"Eliminar " + build.name} onClick={() => deleteBuild(build.id)}><Trash2 size={16} /></button>
+                <button className={styles.savedDelete} type="button" disabled={savingBuild} aria-label={"Eliminar " + build.name} onClick={() => void deleteBuild(build.id)}><Trash2 size={16} /></button>
               </article>
             ))}
           </section>

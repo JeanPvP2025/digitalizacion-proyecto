@@ -3,17 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const checkoutMocks = vi.hoisted(() => ({
   createUserClient: vi.fn(),
-  createPaymentAdminClient: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
   createSupabaseServerClient: checkoutMocks.createUserClient,
-}));
-
-vi.mock("@/lib/commerce/payment-admin", () => ({
-  createSupabasePaymentAdminClient: checkoutMocks.createPaymentAdminClient,
-  getDemoPaymentEventId: (_userId: string, _key: string, method: string) => Buffer.from(method).toString("hex").padEnd(64, "0").slice(0, 64),
-  toDatabaseDemoPaymentOutcome: (method: string) => method === "declined" || method === "insufficient_funds" ? "failed" : method,
 }));
 
 type CheckoutRoute = typeof import("@/app/api/checkout/route");
@@ -143,6 +136,10 @@ function makeConnectedClients(options: {
       throw new Error(`Unexpected table ${table}`);
     },
     rpc: async (name: string, args: Record<string, unknown>) => {
+      if (name === "get_or_create_my_cart") {
+        cartCreateCount += 1;
+        return { data: cartId, error: null };
+      }
       if (name === "find_checkout_order") {
         if (!orderExists) return { data: [], error: null };
         const initial = placeOrderArgs[0];
@@ -153,6 +150,10 @@ function makeConnectedClients(options: {
           return { data: null, error: { code: "23505", message: "Checkout idempotency key was reused with a different payload" } };
         }
         return { data: [{ order_id: orderId, order_number: "NOD-20261007-ABCDEF1234", status: "pending_payment", grand_total: "629.00", currency: "EUR" }], error: null };
+      }
+      if (name === "resolve_my_demo_payment") {
+        paymentArgs.push(args);
+        return paymentResults.shift() ?? { data: "paid", error: null };
       }
       if (name !== "place_order_from_checkout") throw new Error(`Unexpected user RPC ${name}`);
       placeCallCount += 1;
@@ -171,15 +172,7 @@ function makeConnectedClients(options: {
     },
   };
 
-  const paymentAdmin = {
-    rpc: async (name: string, args: Record<string, unknown>) => {
-      if (name !== "resolve_demo_payment") throw new Error(`Unexpected payment RPC ${name}`);
-      paymentArgs.push(args);
-      return paymentResults.shift() ?? { data: "paid", error: null };
-    },
-  };
-
-  return { userId, orderId, userClient, paymentAdmin, placeOrderArgs, paymentArgs, variantSelects, getOrderCreateCount: () => orderCreateCount, getCartCreateCount: () => cartCreateCount };
+  return { userId, orderId, userClient, placeOrderArgs, paymentArgs, variantSelects, getOrderCreateCount: () => orderCreateCount, getCartCreateCount: () => cartCreateCount };
 }
 
 function request(body: unknown) {
@@ -197,7 +190,7 @@ describe("connected Supabase checkout", () => {
     vi.stubEnv("DEMO_MODE", "false");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:56201");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "test-publishable-key");
-    vi.stubEnv("SUPABASE_SECRET_KEY", "test-server-secret-key");
+    vi.stubEnv("SUPABASE_SECRET_KEY", "");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
     checkout = await import("@/app/api/checkout/route");
   });
@@ -205,7 +198,6 @@ describe("connected Supabase checkout", () => {
   it("creates one order from server-priced data and settles an approved payment", async () => {
     const clients = makeConnectedClients();
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
 
     const response = await request(makeBody());
     const body = await response.json();
@@ -226,17 +218,15 @@ describe("connected Supabase checkout", () => {
       p_shipping_address: expect.objectContaining({ postalCode: "28013", countryCode: "ES" }),
       p_billing_address: expect.objectContaining({ postalCode: "28013", countryCode: "ES" }),
     });
-    expect(clients.paymentArgs[0]).toMatchObject({
+    expect(clients.paymentArgs[0]).toEqual({
       p_order_id: clients.orderId,
-      p_outcome: "approved",
+      p_idempotency_key: expect.any(String),
     });
-    expect(clients.paymentArgs[0].p_event_id).toMatch(/^[a-f0-9]{64}$/);
   });
 
   it("uses the explicitly selected variant and sends only its ID and quantity to the RPC", async () => {
     const clients = makeConnectedClients();
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
 
     const response = await request(makeBody({ items: [{ variantId, quantity: 2 }] }));
     const body = await response.json();
@@ -255,7 +245,6 @@ describe("connected Supabase checkout", () => {
   ] as const)("rejects an explicitly selected variant that %s", async (_description, variants) => {
     const clients = makeConnectedClients({ variants: [...variants] });
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
 
     const response = await request(makeBody({ items: [{ variantId, quantity: 1 }] }));
 
@@ -276,7 +265,6 @@ describe("connected Supabase checkout", () => {
       }],
     });
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
 
     const response = await request(makeBody({ items: [{ variantId: pcBuilderVariantId, quantity: 1 }] }));
     expect(response.status).toBe(201);
@@ -289,7 +277,6 @@ describe("connected Supabase checkout", () => {
       { id: "22222222-2222-4222-8222-222222222222", product_id: "pr_another", is_active: true, products: { is_published: true } },
     ] });
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
 
     const response = await request(makeBody());
 
@@ -303,7 +290,6 @@ describe("connected Supabase checkout", () => {
       { id: "22222222-2222-4222-8222-222222222222", product_id: "pr_loom27", is_active: true, products: { is_published: true } },
     ] });
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
 
     const response = await request(makeBody());
 
@@ -315,7 +301,6 @@ describe("connected Supabase checkout", () => {
   it("rejects invalid quantities before creating or pricing a cart", async () => {
     const clients = makeConnectedClients();
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
 
     const response = await request(makeBody({ items: [{ variantId, quantity: 11 }] }));
 
@@ -326,7 +311,6 @@ describe("connected Supabase checkout", () => {
   it("rejects PC Builder fixture IDs in the connected checkout", async () => {
     const clients = makeConnectedClients();
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
 
     const response = await request(makeBody({ items: [{ productId: "builder:cpu-amd", quantity: 1 }] }));
 
@@ -339,7 +323,6 @@ describe("connected Supabase checkout", () => {
   it("rejects mixed productId and variantId references with a clear error", async () => {
     const clients = makeConnectedClients();
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
     const body = makeBody();
 
     const response = await request({
@@ -355,7 +338,6 @@ describe("connected Supabase checkout", () => {
   it("does not accept client price or stock fields", async () => {
     const clients = makeConnectedClients();
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
     const body = makeBody();
 
     const response = await request({
@@ -370,7 +352,6 @@ describe("connected Supabase checkout", () => {
   it.each(["declined", "insufficient_funds", "processing", "temporary_error"])("rejects client-selected payment result %s", async (method) => {
     const clients = makeConnectedClients();
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
 
     const response = await request(makeBody({ paymentMethod: method as CheckoutBody["paymentMethod"] }));
 
@@ -382,7 +363,6 @@ describe("connected Supabase checkout", () => {
   it("replays the same order and payment event without creating a second order", async () => {
     const clients = makeConnectedClients();
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
     const body = makeBody();
 
     const first = await request(body);
@@ -393,13 +373,12 @@ describe("connected Supabase checkout", () => {
     expect(clients.getOrderCreateCount()).toBe(1);
     expect(clients.getCartCreateCount()).toBe(1);
     expect(clients.paymentArgs).toHaveLength(2);
-    expect(clients.paymentArgs[1].p_event_id).toBe(clients.paymentArgs[0].p_event_id);
+    expect(clients.paymentArgs[1].p_idempotency_key).toBe(clients.paymentArgs[0].p_idempotency_key);
   });
 
   it("rejects a changed item/address payload under the existing order key", async () => {
     const clients = makeConnectedClients({ rejectSecondPlace: true });
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
     const body = makeBody();
 
     const first = await request(body);
@@ -421,7 +400,6 @@ describe("connected Supabase checkout", () => {
       ],
     });
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
     const body = makeBody();
 
     const failedAttempt = await request(body);
@@ -432,7 +410,7 @@ describe("connected Supabase checkout", () => {
     expect((await retry.json()).orderStatus).toBe("paid");
     expect(clients.getOrderCreateCount()).toBe(1);
     expect(clients.getCartCreateCount()).toBe(1);
-    expect(clients.paymentArgs[1].p_event_id).toBe(clients.paymentArgs[0].p_event_id);
+    expect(clients.paymentArgs[1].p_idempotency_key).toBe(clients.paymentArgs[0].p_idempotency_key);
   });
 
   it("keeps a transient server payment response pending and resolves the same order on retry", async () => {
@@ -442,7 +420,6 @@ describe("connected Supabase checkout", () => {
       { data: "paid", error: null },
     ] });
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(clients.paymentAdmin);
     const body = makeBody();
 
     const processing = await request(body);
@@ -455,17 +432,20 @@ describe("connected Supabase checkout", () => {
     expect(approved.status).toBe(200);
     expect((await approved.json()).orderStatus).toBe("paid");
     expect(clients.getOrderCreateCount()).toBe(1);
-    expect(new Set(clients.paymentArgs.map((args) => args.p_event_id)).size).toBe(1);
+    expect(new Set(clients.paymentArgs.map((args) => args.p_idempotency_key)).size).toBe(1);
   });
 
-  it("does not create a pending order when the server-only key is missing", async () => {
+  it("settles the demo order using only the authenticated customer RPC", async () => {
     const clients = makeConnectedClients();
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
-    checkoutMocks.createPaymentAdminClient.mockReturnValue(null);
 
     const response = await request(makeBody());
+    const body = await response.json();
 
-    expect(response.status).toBe(503);
-    expect(clients.getOrderCreateCount()).toBe(0);
+    expect(response.status).toBe(201);
+    expect(body.orderStatus).toBe("paid");
+    expect(clients.getOrderCreateCount()).toBe(1);
+    expect(clients.paymentArgs).toHaveLength(1);
+    expect(clients.paymentArgs[0]).toHaveProperty("p_order_id", clients.orderId);
   });
 });

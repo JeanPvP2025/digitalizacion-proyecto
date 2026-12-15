@@ -1,8 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, test, type Page } from "@playwright/test";
+import { assertIsolatedSupabaseApiUrl } from "../isolated-local-supabase";
 
-const apiURL = "http://127.0.0.1:56901";
+function requireIsolatedApiUrl(): string {
+  const value = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!value) throw new Error("The isolated Supabase API URL is required.");
+  assertIsolatedSupabaseApiUrl(value);
+  return value;
+}
+
+const apiURL = requireIsolatedApiUrl();
 const widths = [
   { width: 390, height: 844, name: "mobile" },
   { width: 768, height: 1024, name: "tablet" },
@@ -22,7 +30,7 @@ function checked<R extends { data: unknown; error: { message: string } | null }>
 async function createFixtures(): Promise<Fixtures> {
   const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!publishableKey || !serviceRoleKey || process.env.NEXT_PUBLIC_SUPABASE_URL !== apiURL) {
+  if (!publishableKey || !serviceRoleKey) {
     throw new Error("Fixture provisioning requires keys from the isolated loopback Supabase project.");
   }
   const runId = randomUUID();

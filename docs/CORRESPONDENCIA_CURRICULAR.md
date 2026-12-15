@@ -154,7 +154,7 @@ El catálogo técnico ha sido diseñado para dar cobertura completa y equilibrad
 - **Objetivos de Aprendizaje y Competencias:**
   - Adquisición masiva de datos en planta y convergencia de redes operacionales (OT) con redes corporativas (IT).
   - Implementación de protocolos industriales abiertos (Modbus TCP/RTU, OPC Unified Architecture y telemetría MQTT).
-  - Despliegue de nodos de computación en el borde (Edge Computing) fanless con aceleración para analítica de datos e inferencia local de IA.
+  - Despliegue de nodos de computación en el borde (Edge Computing) fanless con aceleración para analítica de datos y telemetría industrial.
   - Almacenamiento centralizado tolerante a fallos para copias de seguridad de procesos, almacenamiento de series temporales y gemelos digitales.
   - Captura automatizada de datos, identificación por código de barras 2D / RFID y trazabilidad logística en la cadena de suministro.
 
@@ -168,7 +168,7 @@ El catálogo técnico ha sido diseñado para dar cobertura completa y equilibrad
 #### Productos Seleccionados (12 referencias, integrando referencias de almacenamiento SSD del catálogo base):
 - `NDR-TEL-DIG-041` — Gateway IoT Industrial Edge Advantech UNO-2271G-V2 con Modbus y MQTT (Advantech UNO-2271G-V2) — 489,00 €
 - `NDR-TEL-DIG-042` — Módulo de E/S Remotas Modbus TCP Ethernet Phoenix Contact Axioline Smart Elements (Phoenix Contact AXL-SE-SC-A) — 215,00 €
-- `NDR-TEL-DIG-043` — Servidor Edge Fanless Industrial Advantech ARK-1220L para Inferencia IA (Advantech ARK-1220L-S6A1E) — 699,00 €
+- `NDR-TEL-DIG-043` — Servidor Edge Fanless Industrial Advantech ARK-1220L para Edge Computing (Advantech ARK-1220L-S6A1E) — 699,00 €
 - `NDR-TEL-DIG-044` — Micro Servidor Edge Fanless con Doble 2.5GbE y 4 Puertos Serie Moxa V2201 (Moxa V2201-E4-W-T) — 579,00 €
 - `NDR-TEL-DIG-045` — Servidor de Almacenamiento en Red NAS 4 Bahías Synology DiskStation DS923+ (Synology DS923+) — 629,00 €
 - `NDR-TEL-DIG-046` — Servidor de Almacenamiento NAS en Rack 19" 1U 4 Bahías Synology RackStation RS822+ (Synology RS822+) — 989,00 €

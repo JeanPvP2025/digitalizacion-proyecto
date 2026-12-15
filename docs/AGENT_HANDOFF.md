@@ -1,5 +1,131 @@
 # Registro de handoffs
 
+## Corrección del error de checkout online — 2026-12-15
+
+- Producción servía el handler de checkout que devuelve “No se pudo preparar el pedido de forma segura” cuando falta la clave de service role. Se confirmó que Vercel Production no dispone de esa variable. Se eliminó esa dependencia de la finalización B2C demo y se trasladó la autorización estricta a una RPC ligada al usuario autenticado.
+- Migración `20261215120000_authenticated_customer_demo_payment.sql` aplicada al Supabase conectado al deployment. ACL verificada: `authenticated` sí puede invocar, `anon` y `service_role` no; `search_path` vacío. La RPC valida dueño/clave, bloquea la fila, rechaza pedidos B2B y solo admite el resultado ficticio aprobado.
+- Archivos de implementación: handler de checkout, migración, test de ruta, pgTAP; se retiraron `lib/commerce/payment-admin.ts` y su test porque ya no hay caller. Documentación: arquitectura, base de datos, runbook, decisiones y estado.
+- Evidencia local: checkout focalizado 21/21; suite 390 Vitest + 36 Node; typecheck, lint y build de 42 rutas; audit de producción sin advisories conocidos. El test pgTAP contiene 50 aserciones de ACL, ownership, idempotencia y transición de estado, pero no se ejecutó porque Docker Desktop no tenía iniciado Linux engine. `git diff --check` revisado.
+- **Pendiente operativo:** publicar la revisión, confirmar que Vercel sirve el nuevo deployment y realizar una compra ficticia con una cuenta autenticada propia. No usar una tarjeta ni declarar flujo online aprobado antes de esa evidencia.
+
+## Punto seguro y artefacto v70 — 2026-12-14
+
+- ZIP exacto `dist/NODRIA-Portable-LAN-20261214-v70.zip`, 176.826.528 bytes, SHA-256 `6dc1be7d44ded25b2621dba7123035119082acc14769904e7b9183e3ed28832e`; sidecar y reporte detached. Hash de aplicación `939921b74d271a4ab02de792fa9c82e88f69df4451dfdb9c5a277d396f50c57c`, commit de referencia `b44de1c`, dirty=true.
+- Suite exacta v70, incluidas las comprobaciones multi-sesión, 36 migraciones, 43 tablas RLS, checkout, persistencia, backup/restore, lifecycle Windows y cliente Ubuntu WSL2: código 0. WSL2 obtuvo HTTP 200 en `172.30.64.1:53763`; PostgreSQL/PostgREST solo loopback.
+- La WSL→host expiró dos veces en v69 y pasó en v70 sin cambiar firewall; causa concreta no atribuida. Son pruebas virtuales, no un equipo físico. No se alteraron red, firewall, router ni procesos ajenos.
+- Los diez Markdown del ZIP tienen 0 enlaces relativos rotos. `node --check`, 6/6 pruebas unitarias del empaquetador y `git diff --check` pasaron. TypeScript, ESLint, Vitest/Node completos, build online y audit no se reejecutaron en este ciclo documental.
+- Estado de entrega: 147 entradas modificadas/no rastreadas; no hay revisión candidata inmutable ni CI/Production deploy nuevos. No está listo para producción. Prioridades P0/P1/P2 y criterios verificables en `RELEASE_READINESS.md`.
+
+## Continuación segura y artefacto v69 — 2026-12-14
+
+- v69 exacto: `dist/NODRIA-Portable-LAN-20261214-v69.zip`, 176.822.762 bytes, SHA-256 `e40f2d50d07f4c5e4855ec14362d29fe5cb8d5b699eb6d2fa796bfa4de269ecb`; informe detached y sidecar se conservan junto al ZIP. App hash `939921b74d271a4ab02de792fa9c82e88f69df4451dfdb9c5a277d396f50c57c`.
+- La suite portable exacta sin WSL pasó. Con WSL2 se probó dos veces la exacta: el runner Windows/local aprobó los flujos y el servidor escuchó en la interfaz host, pero Ubuntu expiró al conectar desde `172.30.66.211` a `172.30.64.1`. La causa de red efectiva queda sin determinar; no se alteraron firewall, WSL, router ni otros servicios. Los sandboxes fallidos se conservaron y no quedan procesos de la prueba.
+- Revisión de los nueve Markdown del ZIP: 0 enlaces relativos rotos. `node --check`, 6/6 tests del empaquetador y `git diff --check` pasaron. TypeScript, ESLint, Vitest/Node completos, build online y audit no se repitieron en el ciclo v69.
+- Se detectó el bloqueo de entrega: worktree con 147 cambios, HEAD `b44de1c`, manifiesto dirty; no hay revisión candidata inmutable ni CI/Production deploy nuevos. No se hizo commit/push/deploy.
+- No está listo para producción. Prioridades y criterios de cierre están en `RELEASE_READINESS.md`.
+
+## Continuación segura y artefacto v68 — 2026-12-14
+
+- Se conservó el árbol Git preexistente, sucio y sin commit; HEAD sigue en `b44de1c632a3bd15688e87a9fe49ed850d3afe8c`. No hubo reset, commit, push, deploy ni escrituras remotas. Vercel/Supabase, firewall y router no se tocaron.
+- Se corrigieron los enlaces de evidencia incluidos en el ZIP: `docs/portable/VERIFICATION-v66.md` y `VERIFICATION-v67.md` ahora se conservan en su ruta; el packager falla si alguno falta. Se comprobaron los enlaces relativos de documentación modificada.
+- v68 exacto: `dist/NODRIA-Portable-LAN-20261214-v68.zip`, 176.819.490 bytes, SHA-256 `80731dbeefa0be09676473ca2f62a4b6c7e02c4e814a8d7501d77279689c9973`; informe/sidecar adyacentes. Hash de app `939921b74d271a4ab02de792fa9c82e88f69df4451dfdb9c5a277d396f50c57c`, 3.949 archivos/112.404.201 bytes.
+- `node --check` del empaquetador, 6/6 tests Node del metadato/ZIP y suite del ZIP exacto terminaron con código 0. La suite pasó migraciones/RLS, Auth/roles, carrito/preferencias/archivos aislados, checkout concurrente/idempotente, persistencia, backup/restore y lifecycle. WSL2 accedió por `172.30.64.1:64475`; es interfaz virtual, no equipo físico.
+- No se repitieron TypeScript, ESLint, Vitest/Node completos, build online ni audit de dependencias en este repaquete documental; los gates de v67 corresponden al mismo hash de aplicación pero son evidencia histórica. No declararlos como ejecuciones v68.
+- No está listo para producción. Prioridades completas están en `RELEASE_READINESS.md`: staging Supabase/online autenticado; HTTPS LAN/offline real/LAN física; Windows limpio y CI; servicio/update; pruebas de concurrencia/carga y matriz de negocio; import/export; UX/a11y; licencia/notices; reproducibilidad y release pipeline. No hay un segundo dispositivo ni Windows limpio en esta sesión.
+
+## Continuación segura y artefacto v67 — 2026-12-14
+
+- Estado preservado desde el árbol sucio `feat/portable-offline-edition`, HEAD `b44de1c632a3bd15688e87a9fe49ed850d3afe8c`; no se hizo reset, commit, push ni deploy.
+- Se crearon `.next-portable-v66` y dos artefactos nuevos, sin sobrescribir históricos: v66 exacto pasó suite, y v67 es repaquete documental del mismo árbol de aplicación. ZIP canónico de esta ejecución: `dist/NODRIA-Portable-LAN-20261214-v67.zip`, 176.813.428 bytes, SHA-256 `9ece0c1df357b7c8b1ccd3367714635445eda3be5f424bc1de40fe6d6191e514`; informe y sidecar en `dist/`.
+- Suite exacta v67: 36 migraciones, RLS en 43 tablas, Auth/roles/lockout, estado compartido de cuenta, checkout concurrente/idempotente, backup/restore y lifecycle Windows; WSL2 obtuvo HTTP 200 por `172.30.64.1:60979`, DB services solo loopback. 389 Vitest + 34 Node, TypeScript, ESLint y audit sin hallazgos conocidos pasaron.
+- La implementación nueva afecta solamente metadatos/licencias/empaquetado ZIP y pruebas/documentación de ese pipeline. `runtime-manifest` declara árbol fuente sucio; el app tree hash da trazabilidad al contenido exacto empaquetado.
+- Pendientes prioritarios: proyecto remoto Supabase sin ledger y sin tablas de preferencias/archivos; Auth/RLS/Storage/checkout autenticado online no probados; deployment Vercel sigue en `b44de1c`; HTTPS local y egress-offline no implementados/verificados; Windows limpio/servicio/actualización y LAN física; carga de negocio; licencia NODRIA y notices completos; UX/hidratación sin atribuir; matriz funcional aún mayormente parcial.
+- Siguiente paso seguro: revisar esos bloqueos por separado. Requieren entorno staging autorizado con copia/ledger, agente/runner Windows limpio y recursos de acceptance físicos que no están disponibles en esta sesión; no declarar producción.
+
+## Continuación de validación tras v63 — 2026-12-14
+
+- La entrega v65 (176.664.572 bytes; SHA-256 `f78d589adea5fb5804d13023a0e68c1b5cf1a0966b7909e41708ff70b187e67f`) es un repaquete documental desde la build de aplicación v64 ya probada. El ZIP exacto pasó local y WSL2; su informe y sidecar están en `dist/`. No sustituye la aceptación física o remota pendiente.
+- Corregida recuperación del checkout ante respuesta incierta: se reutiliza el idempotency key y se restaura solo un resumen de artículos, sin datos personales ni hashes derivados; la prueba conectada de payload distinto conserva la clave y recupera el pedido original sin duplicarlo. Una repetición focalizada verifica que tampoco se persisten nombre, correo, teléfono, dirección o código postal.
+- Gates del árbol actual: frozen install, TypeScript, ESLint, 389 Vitest/52 archivos, 28 Node, E2E demo 19/19, build web 42 rutas y audit sin vulnerabilidades conocidas.
+- Supabase local efímero: connected domains 6/6, checkout 4/4, B2B formal 1/1, roles 1/1, cliente/B2B 1/1. Runner safety PowerShell pasó; cleanup dejó cero `nodria-qa-*`.
+- ZIP v64 exacto (`dist/NODRIA-Portable-LAN-20261214-v64.zip`): 176.663.832 bytes, SHA-256 `9a915b6c22f1530bfca944ed7cead80ef52774e27b1761b42eabe599625199c9`. La suite pasó en extracción local nueva y con cliente Ubuntu WSL2 por `172.30.64.1:57815`; el informe detached y sidecar acompañan al artefacto. v63 permanece como historial anterior al cambio de recuperación de checkout.
+- Smoke Vercel GET da HTTP 200 a cinco páginas y búsqueda (4 resultados); sigue sirviendo `b44de1c`, no este árbol. Sin escrituras ni despliegue. Producción sigue bloqueada por reconciliación/validación Auth-RLS-Storage remota, HTTPS/offline, Windows limpio/servicio, LAN física y carga. No se cambió firewall.
+
+## Continuación segura — cierre del gate SQL/RLS — 2026-12-14
+
+- Se conservó el árbol de trabajo sucio previo. Único cambio de seguridad nuevo: migración local `20261214100000_restrict_public_inventory_access.sql`, que revoca lectura anónima de filas exactas de inventario y mantiene la RPC agregada para storefront/PC Builder. El configurador y fixtures se actualizaron en consecuencia.
+- Revisión en Supabase efímero `nodria-qa-fad25ede`: 36 migraciones + seed; DB lint sin errores; pgTAP 8/8 (305 aserciones), SQL plano 11/11 y concurrencia RMA con dblink 2 conexiones pasan. La prueba borró sus fixtures de forma verificada.
+- TypeScript, ESLint, 52/52 Vitest files (388 casos) + 28 Node, Next build (42 rutas), E2E demo 19/19 y audit producción pasaron. Warning `caret-color: transparent` de hidratación persiste, sin atribución.
+- No se tocó remote Supabase, Vercel, Netlify, producción, el contenedor ajeno ni las versiones v21/v59. ZIP exacto v60 pasó; su repaquete documental v61 (`dist/NODRIA-Portable-LAN-20261214-v61.zip`, 176.659.032 bytes, SHA-256 `ccdce496fa6116068f0640f4b394cfcec98040e1a11c6cdf3ca7cee5d24c6518`) pasó también la suite desde extracción limpia. El informe está en `dist/NODRIA-Portable-LAN-20261214-v61-VERIFICATION.md`.
+- Se creó `dist/NODRIA-Portable-LAN-20261214-v61.zip.sha256` y se verificó contra los bytes del ZIP. La matriz funcional se alineó con evidencia v61/SQL efímero y estados válidos; el registro antiguo de v21 está etiquetado como histórico.
+- Se generó y probó el repaquete documental v62 sin sobrescribir versiones anteriores: 176.659.858 bytes, SHA-256 `073b9321c49dd4cfc6e0ceef2fcda9c38ab35dd10209dbd5deb63654fbb06e44`; suite del ZIP exacto, recién extraído, código 0. Se adjuntaron el informe de verificación y el sidecar SHA-256.
+- Pendientes de aceptación siguen: esquema/auth online, LAN física, Internet bloqueado, HTTPS, Windows limpio/servicio, rendimiento bajo carga y almacenamiento remoto. No declarar producción.
+
+## Continuación de auditoría y entrega v55 — 2026-12-12
+
+- Se fijó Next.js 16.5.1/React 19.3.1/Supabase JS 2.120.0/Zod 4.6.7, Node `24.x`, y se añadieron gates GitHub Actions de calidad y paquete Windows portable. Los imports JSON se hicieron explícitos para ESM después de que E2E detectara una regresión; la suite aislada volvió a 19/19.
+- Gates actuales: instalación frozen, TypeScript, ESLint, Vitest/Node, audit de dependencias, build portable y suite exacta v55 pasan. ZIP: 176.648.840 bytes; SHA-256 `e14b9a484ea388c45facfb2edcdfd2554eca9f69637275098c31cb9c23ee3b9a`.
+- Vercel Production sigue en `b44de1c`; no se publicó el árbol local. La comprobación online fue GET y la búsqueda pública devolvió resultados de Supabase.
+- La base remota no registra el historial de migraciones y carece de tablas de preferencias/archivos. No aplicar el conjunto de migraciones ni desplegar el código nuevo hasta reconciliar el esquema existente, validar un backup y hacer aceptación de Auth/RLS contra un entorno seguro.
+- Pendientes ambientales: LAN física, offline con salida a Internet bloqueada, HTTPS, Windows limpio/servicio, cargas/concurrencia de negocios completas, pgTAP/DB lint remoto o aislado, y warning de hidratación sin atribuir. No declarar producción.
+- Ver evidencia completa y ruta de cierre en [RELEASE_READINESS.md](RELEASE_READINESS.md).
+
+## Migración de hosting online a Vercel — 2026-12-12
+
+- Se creó y vinculó `nodria-academico` en Vercel (cuenta `lopezjuarezespacio`, equipo `prueba`) al repositorio `JeanPvP2025/digitalizacion-proyecto`; Production usa `main` commit `b44de1c632a3bd15688e87a9fe49ed850d3afe8c`.
+- Causa del 503 inicial en `/api/search`: el deployment inicial de producción se creó antes de configurar las variables públicas de Supabase. Tras corregir `NEXT_PUBLIC_SITE_URL` a `https://nodria-academico.vercel.app` y redeployar el mismo commit con esas variables vinculadas, la API respondió 200 con `source=supabase` y `total=4`.
+- Evidencia pública de solo lectura: `/`, `/catalogo`, `/acceso`, `/configurador`, `/checkout`, `/empresas`, `/api/search?q=pc`, `/robots.txt` y `/sitemap.xml` HTTP 200; deployment `dpl_8j3av8XsnmeGaT8upD9QCU7nsW8F` está `READY` en Production.
+- No se hicieron escrituras Supabase. No se verificaron login/callbacks reales, permisos/RLS remotos, Storage ni checkout autenticado; el árbol local con cambios de portable sigue sin commit/push y no está en ese deployment.
+- Netlify site `nodria-academico` (ID `f5d5f1f5-d356-4e04-8128-a573b059dd55`) fue eliminado por el propietario el 2026-12-12. La lista del equipo ya no lo incluye y la URL antigua `https://nodria-academico.netlify.app` muestra “Site not found”. No hay configuración activa de Netlify en el repositorio.
+- ZIP exacto canónico v52: `dist/NODRIA-Portable-LAN-20261212-v52.zip`, 178.920.695 bytes, SHA-256 `67dd0eb8b9681548ee2409717b2be628ad09ada80e5851ac45bd12fe7b58bb11`; `pnpm portable:test -- --package dist/NODRIA-Portable-LAN-20261212-v52.zip` pasó con código 0 sobre extracción temporal exacta. v51 también pasó antes del reempaquetado documental. Resultado detallado en `docs/TESTING.md`, `docs/STATUS.md` y `docs/LAN_MODE_EXECUTION.md`.
+- La lista de nueve rutas públicas de Vercel se volvió a solicitar tras el retiro de Netlify; todas respondieron HTTP 200 y `/api/search?q=pc` informó cuatro resultados. No se mutó Supabase ni se publicó el árbol local con cambios sin commit.
+- Bloqueos de aceptación restantes: pruebas autenticadas online/remotas, compatibilidad del esquema Supabase, cliente físico en LAN, desconexión de Internet, HTTPS local y máquina Windows limpia/servicio. No desplegar ni ejecutar SQL de producción para salvarlos.
+
+## Build online aislado y paquete documental v47 — 2026-12-03
+
+- **Build no portable:** `pnpm build` pasó en la copia E2E aislada con Next.js 16.4.6, TypeScript y 42 rutas; modo demo explícito y URL/clave pública Supabase vacías, sin `.env`. Esto demuestra build, no integración con el despliegue online.
+- **Paquete exacto v47:** `dist/NODRIA-Portable-LAN-20261203-v47.zip`, 178.915.892 bytes, SHA-256 `f1eff65c7ad05c9264c17d21add7ff15e7310b69a18375b8bd5d85a408ca271e`. Repaquete documental sobre build portable v46.
+- **Prueba exacta v47:** `pnpm portable:test -- --package dist/NODRIA-Portable-LAN-20261203-v47.zip` terminó con código 0; 35 migraciones, 43 tablas RLS, Auth/RBAC y datos compartidos, checkout concurrente/idempotente, persistencia, seed, backup/restauración y lifecycle Windows.
+- **Pendientes externos/ambientales:** 404 online y proyecto Vercel correcto no visible; no se tocó producción. `nodria-staging` contiene datos y no se mutó. pgTAP bloqueado por Docker inactivo; LAN física, Internet aislado, HTTPS local y Windows limpio aún no comprobados.
+
+## Build y validación exacta portable v46 — 2026-12-03
+
+- **Build:** `.next-portable-v46` se generó en workspace aislado, con instalación congelada offline de 394 dependencias. Next.js 16.4.6, TypeScript y 42 rutas pasaron; no se cargó `.env` ni se sobrescribieron los directorios `.next` o `.next-portable-v42` previos.
+- **Artefacto verificado:** `dist/NODRIA-Portable-LAN-20261203-v46.zip`, 178.914.929 bytes; SHA-256 `d9309dca2aed1d30f2e06939076bb80d0f1d49cc2de8060d28511085f0a15ab3`. No se sobrescribieron v21–v45.
+- **Suite exacta:** `pnpm portable:test -- --package dist/NODRIA-Portable-LAN-20261203-v46.zip`, código 0 tras extracción nueva; pasaron 35 migraciones, 43 tablas RLS, pruebas de integridad, seed, Auth/RBAC, estado entre sesiones, aislamiento, checkout concurrente, persistencia, backup/restauración y el ciclo Windows.
+- **Estado pendiente:** Vercel aún requiere acceso al proyecto correcto; `nodria-staging` contiene datos y no se usó. Docker daemon inactivo bloquea pgTAP; no se repitió WSL/LAN por las reglas locales observadas. Internet aislado, HTTPS local, Windows limpio y servicio Windows continúan sin verificar. No declarar producción.
+
+## Resolución de intermitencia del runner portable — 2026-12-03
+
+- **Estado de partida:** v45 (`dist/NODRIA-Portable-LAN-20261203-v45.zip`, 178.912.992 bytes, SHA-256 `b2a900c7f1a2282be8195137b043883610ddad883d25216550f80686f880c6db`) se conservó. El primer test completo recibió `ECONNRESET` en el signup inicial y la sonda de salud posterior respondió HTTP 200.
+- **Causa raíz:** el runner usaba el `fetch` global con keep-alive durante una espera que incluye diagnósticos PowerShell. Al quedar ocioso más tiempo que la conexión del servidor, el siguiente POST podía reutilizar un socket ya cerrado. La repetición no produjo error en los logs de Next/PostgREST ni indisponibilidad DB.
+- **Corrección y evidencia:** `scripts/portable/portable-test-suite.mjs` ahora consume/valida el body del health DB-backed y usa `Connection: close` para las solicitudes del ciclo launcher. El modo `--launcher-only` pasó el alta inicial, backup, restore, restart y stop. La suite exacta completa del ZIP v45 terminó con código 0 tras aplicar 35 migraciones.
+- **Regla de seguridad:** no se reintentó signup después de un error de transporte con resultado ambiguo; se corrigió el pool del cliente de prueba y se repitió en sandboxes aislados.
+- **Sandboxes:** se dejaron intactos `nodria-portable-test-fKBM77`, `nodria-portable-test-dlNyac`, `nodria-portable-test-bOqsUq` y `nodria-portable-test-E6aThH` para mantener evidencia reproducible.
+- **Siguiente paso:** continuar con bloqueos independientes (pgTAP requiere Docker, online requiere proyecto Vercel correcto, LAN física/offline/HTTPS/Windows limpio no se acreditan desde esta ejecución). No declarar producción.
+
+## Continuación de auditoría DI y readiness portable — 2026-12-03
+
+- **Estado inicial:** v40 exacto pasó la suite. v41 incorporó la migración/test de auditoría sensible, pero la suite exacta falló durante el alta del administrador con `ECONNRESET` aunque health respondió 200. v21–v41 y el sandbox fallido `%LOCALAPPDATA%\Temp\nodria-portable-test-SDQ3GL` se conservaron.
+- **Causa raíz:** `handleAuth()` respondía `200 {status: ok}` desde una rama estática; no verificaba PostgREST/PostgreSQL. El launcher interpretaba ese HTTP 200 como listo y el signup podía ejecutarse cuando DB aún no aceptaba RPC.
+- **Corrección aplicada:** `checkPortableDatabaseHealth()` ejecuta `nodria_local_auth_get_user` read-only con UUIDs aleatorios, service token interno, timeout acotado y error genérico; gateway devuelve 503 si falla. Se añadió test unitario para RPC saludable y no saludable.
+- **v42 exacto:** 178.910.771 bytes, SHA-256 `0d504a4af8e5cc97777d5e0da9c7240b8f42f98763103496f4c878384d7b6635`; suite completa sobre extracción temporal, código 0. Pasaron 35 migraciones, ciclo de catálogo, auditoría SQL, RLS en 43 tablas, Auth, estado multi-sesión, checkout concurrente, seed, persistencia, backup/restore y launch/restart/stop.
+- **Gates de código ejecutados en esta unidad:** test focalizado 2/2; suite completa 51 archivos/385 Vitest + 28 Node; ESLint completo; TypeScript; cuatro `node --check`; `git diff --check`: código 0. Audit completo contra `registry.npmjs.org`: sin vulnerabilidades conocidas. Build portable Next.js 16.4.6/42 rutas y empaquetado con procedencia de runtimes pasan.
+- **v43 documental:** ZIP exacto de 178.911.915 bytes, SHA-256 `74f6ebc4db8dba07e28a6b774cd3602c186143088029cbb6d1c1da616dc73b7f`; vuelve a pasar la suite completa extraído en sandbox temporal. Solo se actualizaron informes tras el build de aplicación v42; ambos ZIP conservan el mismo código/app.
+- **E2E demo:** 19/19 pasan en copia temporal aislada, instalación offline y sin `.env`; checkout sigue siendo demo sin tarjeta. El escaneo responsive tardó 1,9 min. Reapareció mismatch `caret-color: transparent` sin declaración en el código del proyecto; origen no atribuido, no parcheado.
+- **Límite pgTAP:** `pnpm dlx supabase@latest --version` resolvió CLI 3.5.0, pero `docker info` no pudo conectar con `dockerDesktopLinuxEngine` porque el daemon no está activo. No se inició Docker y no se ejecutó `db reset` en la instancia compartida. Los 230 pgTAP y scripts SQL runtime enumerados siguen pendientes de un Docker disponible.
+- **Pendiente:** suites pgTAP completas de B2B/inventario/RMA; LAN física y offline con Internet bloqueado; TLS local/Windows limpio; despliegue online (dominio 404 y proyecto remoto no visible); no hacer pruebas WSL ni tocar firewall en este equipo. No declarar producción.
+
+## Handoff de checkout SQL y diagnóstico LAN — 2026-12-03
+
+- **Objetivo:** continuar desde v35, probar el checkout SQL real en PostgreSQL empaquetado y seguir investigando el timeout WSL2 sin tocar la red/firewall del equipo.
+- **Causa raíz del checkout:** `private.place_order` insertaba columnas antiguas (`sku`) y calculadas en `order_items`; la migración existente fallaba con `42703` en el primer pedido.
+- **Cambio:** se añadió `supabase/migrations/20261203100000_fix_checkout_order_item_schema.sql`, forward-only, con los nombres actuales, totales generados por PostgreSQL e IVA incluido preservado. El runner ahora hace dos checkout simultáneos para una unidad y comprueba ganador único, rechazo sin efectos parciales, carrito del perdedor, retry idempotente y totales de línea/cabecera.
+- **Artefacto:** v35 exacto (`dist/NODRIA-Portable-LAN-20261203-v35.zip`), 178.898.214 bytes, SHA-256 `f85cd84dddecf9846fe339609e8610c68bc884a1a8234d79efcd49787403c2e3`. La suite portable local terminó con código 0 tras aplicar 33 migraciones.
+- **LAN:** WSL2 falló dos veces al pedir la app de v35 en `172.30.64.1` (status 000), aunque un Node HTTP temporal de prueba respondió en la interfaz virtual. Las reglas persistentes asociadas al runtime extraído son amplias (TCP/UDP, Any port/remote, Private/Public); se observaron en lectura y se dejaron intactas. Se amplió el script de diagnóstico para avisar sobre permisos amplios; su versión empaquetada requiere aún validación.
+- **Gates:** instalación congelada, suite Vitest/Node, TypeScript, ESLint, build estándar, parser PowerShell, checks de sintaxis y auditoría npm oficial pasan; el mirror configurado no tiene audit endpoint. Ver `docs/TESTING.md` para comandos/resultados y límites.
+- **Pendientes para el siguiente ciclo:** probar el ZIP que incluya el diagnóstico ampliado; investigar el fallo WSL sin cambiar firewall; revisar los demás hallazgos de `DATA_INTEGRITY_REVIEW.md`; no aplicar migraciones remotas ni declarar producción sin proyecto Vercel/staging aislado.
+
 ## Handoff completado — Catálogo Telecomunicaciones y PC Builder Autorizado — 2026-10-29
 
 ### Trabajo realizado
@@ -698,3 +824,48 @@ No existe proyecto Supabase remoto, dominio, credenciales de despliegue ni datos
 ### Riesgo y siguiente paso
 
 - El frontend depende de los cuatro RPC nuevos. Aplicar primero `supabase/migrations/20261013100000_crm_customer_orders_workspace.sql` en Supabase; después probar como `sales_manager`, confirmar denegación como customer/support y comprobar filtros/detalle; solo entonces desplegar el frontend.
+
+## Continuación NODRIA portable — 2026-12-02
+
+- **Base preservada:** v21–v27 no se sobrescribieron. v25 es intermedio no verificado. v27 es el último ZIP exacto con suite aprobada, incluido un smoke desde Ubuntu WSL2.
+- **Verificado v24:** 31 migraciones en PostgreSQL temporal; RLS en 43 tablas públicas; auth/gateway; carrito y preferencias multi-dispositivo; archivos privados centralizados, aislamiento de cuenta, idempotencia, tamaño/checksum, borrado; persistencia, backup/restore de bytes y ciclo de launch/stop.
+- **Problemas de la suite corregidos:** el test de lectura cruzada usaba token de admin revocado por refresh-token rotation; ahora usa el access token rotado. `getFreePort()` podía devolver el mismo puerto en dos llamadas secuenciales; el runner conserva puertos asignados en un `Set`.
+- **Gates de código:** `pnpm test` 383 Vitest + 28 Node; TypeScript, ESLint, audit, node checks, parseo PowerShell y `git diff --check` pasaron. Audit: cero advisories conocidos.
+- **Nuevo script:** `scripts/portable/Diagnostico-LAN-NODRIA.ps1`; v26 exacto comprobó HTTP 200, disponibilidad local de PostgreSQL/PostgREST y listeners loopback. `package-portable.mjs` lo incluye, el runner lo prueba y `docs/portable/MANUAL-SERVIDOR.md` explica su uso. La salida PowerShell con acentos se decodificó con mojibake en la primera aserción; se cambió a una marca ASCII. El runner ahora conserva el fallo primario si falla el cierre del launcher.
+- **Archivos/documentos de esta continuidad:** `scripts/portable/portable-test-suite.mjs`, `scripts/portable/Diagnostico-LAN-NODRIA.ps1`, `scripts/portable/package-portable.mjs`, manual de servidor y documentos `STATUS`, `TESTING`, `PORTABLE_EDITION`, `LAN_MODE_EXECUTION`, `FUNCTIONAL_PARITY_MATRIX`, `ARCHITECTURE` y `DECISIONS`.
+- **No verificado:** modo online (URL pública 404, proyecto remoto no accesible), cliente LAN físico, firewall empresarial, Internet realmente bloqueado, Windows limpio, HTTPS, servicio Windows, recuperación offline, Storage remoto, adjuntos organizacionales, flujos completos de backoffice, concurrencia stock/pedido, carga 1/5/10/25/50 y accesibilidad manual. WSL2 sí quedó verificado por separado. No cambiar producción ni ejecutar runners contra la base local compartida.
+- **v27 en WSL2:** runner opcional enlazó el launcher LAN a `172.30.64.1`; Ubuntu virtual (`172.30.66.211`) descargó la portada, un asset y Auth health HTTP 200. Diagnóstico confirmó PostgreSQL/PostgREST únicamente en loopback. `pnpm portable:test ... --lan-address 172.30.64.1 --wsl-distribution Ubuntu` terminó con código 0 y no cambió el firewall.
+- **v27 exacto:** `dist/NODRIA-Portable-LAN-20261202-v27.zip`, 178.894.488 bytes; SHA-256 `524ad0f278ec80b6e233ef0b7407eb248eb7bba7b129517572137080927967d0`. La suite extrae el ZIP a una carpeta temporal, aplica 31 migraciones y termina con código 0. Incluye checks de auth/gateway, carrito/preferencias, archivos entre sesiones y aislamiento, reinicio PostgreSQL, diagnóstico LAN, backup/checksum, restauración conservando la base previa, reinicio y parada de los servicios registrados.
+- **Siguiente paso técnico:** el runner y el registro WSL se integrarán en el siguiente paquete portable. Después, ejecutar suites de negocio aisladas (inventario, checkout, B2B, CRM, soporte/RMA) y fortalecer la matriz de permisos/concurrencia; no apuntar runners destructivos a la instancia Supabase local compartida. Mantener explícitos los bloqueos online, LAN físico, Windows limpio, offline sin Internet, TLS y servicio Windows; no declarar producción.
+
+## Corte portable v28 — 2026-12-02
+
+- v28 preserva las versiones v21–v27 y añade la documentación actualizada; la build Next standalone es la ya validada para los mismos bytes de aplicación.
+- **Artefacto:** `dist/NODRIA-Portable-LAN-20261202-v28.zip`; 178.895.750 bytes; SHA-256 `fa41b631b07294fb621afdb876337c1c0327aebe2cfb8c72bc8f3310809b22fb`.
+- **Verificación exacta:** suite portable completa sobre ZIP extraído, código 0; 31 migraciones, 43 tablas públicas con RLS, auth/gateway, 15 assets HTTP 200, carrito/preferencias/archivos aislados entre cuentas y sesiones, persistencia tras reinicio, backup y restauración con bytes/checksums, launcher/stop.
+- **Conectividad LAN virtual:** en modo LAN `172.30.64.1`, cliente Ubuntu WSL2 `172.30.66.211` descargó portada, un asset local y Auth health HTTP 200. PostgreSQL y PostgREST permanecieron solo en loopback. El test no tocó firewall y no equivale a una red física.
+- **Gates de código repetidos:** 50 archivos/383 Vitest, 28 pruebas Node, TypeScript, ESLint y `pnpm audit` sin vulnerabilidades conocidas. Persisten warnings `MODULE_TYPELESS_PACKAGE_JSON` en los dos módulos citados por `docs/LAN_MODE_EXECUTION.md`.
+- **No se declara producción:** siguen sin verificar online desplegado, Storage remoto, LAN físico/firewall, modo offline con Internet bloqueado, TLS, Windows limpio, servicio Windows, recuperación offline, todas las rutas/backoffice y concurrencia/carga de inventario/pedidos.
+- **Siguiente trabajo:** preparar bases de datos efímeras para suites de negocio y seguridad que hoy apuntan a Supabase local compartido; después tratar HTTPS local/recuperación offline y completar las verificaciones externas cuando estén disponibles sus proyectos/permisos.
+
+## Auditoría remota de solo lectura y hardening ACL — 2026-12-03
+
+- Git ya contenía cambios locales amplios; se preservaron. No se usó reset/clean/stash, no se leyó `.env.local` y v21–v33 no se sobrescribieron.
+- Vercel: la URL pública consultada devolvió HTTP 404; el proyecto NODRIA no aparece en las dos cuentas conectadas. No se pudieron revisar sus settings/logs y no se hizo despliegue.
+- Supabase: se localizó `nodria-staging` activo en PostgreSQL 17.11, con 41 tablas públicas, 3 cuentas/perfiles y 2 pedidos. No tiene migration ledger y no incluye `user_store_preferences` ni `account_files`; no se aplicó SQL ni se ejecutaron pruebas allí.
+- Se leyeron los findings de advisors. Los 13 RPC `SECURITY DEFINER` de dominio del aviso autenticado tienen checks de usuario/rol en las migraciones locales o delegan en `private.apply_inventory_movement`; la igualdad de código con remoto no se puede certificar sin ledger. Se añadió D-045 para revocar los grants directos del event trigger de RLS.
+- `supabase/migrations/20261202150000_harden_rls_event_trigger_execute.sql` es condicional y no altera el trigger ni su cuerpo. El runner crea una fixture equivalente en PostgreSQL aislado y prueba grants, creación DDL por rol API y ejecución posterior del trigger.
+- ZIP v32: `dist/NODRIA-Portable-LAN-20261202-v32.zip`, 178.891.942 bytes, SHA-256 `7a82021156180244bf7e3e7f71dd7dce8db18159ca1284255ba9573e0fe25704`. `pnpm portable:test -- --package ...v32.zip` pasó con código 0; 32 migraciones, 43 tablas con RLS, permisos event trigger, Auth/gateway, archivos/preferencias/carrito multi-contexto, persistencia, backup/restauración y lifecycle.
+- Asesores restantes del staging: protección contra contraseñas filtradas desactivada, 8 conjuntos de policies permisivas, 43 FKs sin índice, 30 índices sin uso observado, 2 tablas privadas con RLS sin policies. Se documentaron sin cambios remotos; requieren revisar equivalencia, métricas y uso antes de modificar.
+- Pendientes externos exactos: proyecto/team Vercel correcto con lectura de repo/branch/env/deploy logs; y una base Supabase desechable con historial reproducible. Continúan sin verificar producción online autenticada, LAN física, offline con Internet bloqueado, Windows limpio, HTTPS, concurrencia/carga de negocio y servicios Windows.
+- El ZIP exacto v33 (`dist/NODRIA-Portable-LAN-20261203-v33.zip`) pesa 178.894.587 bytes; SHA-256 `16035f3cc935b865a60c6fe6584fc6523d8fcd6bbe830873ac7d65b40c9d7795`. La suite terminó con código 0 tras extraer ese mismo archivo, incluidos 32 cambios de esquema, test event-trigger/RLS, Auth y estado entre sesiones, backup/restore, launch/stop, y cliente Ubuntu WSL2 `172.30.66.211` → `172.30.64.1:57454` con HTTP 200. No prueba LAN físico ni desconexión de Internet.
+
+## Diagnóstico de WSL2 y reglas de firewall — 2026-12-03
+
+- Se preservaron los cambios locales y los ZIP existentes. Se compiló la app portable en `.next-portable-v37` desde un workspace aislado y `pnpm portable:package` generó v37; Next 16.4.6, TypeScript y 42 rutas pasaron.
+- En v37, 33 migraciones, 43 tablas RLS, Auth/RBAC, recursos, estado entre sesiones, archivos, recovery offline, checkout concurrente de última unidad, persistencia, backup/restore y ciclo Windows pasaron en modo local. Un `ECONNRESET` al alta inicial no se reprodujo en `--launcher-only` ni en la repetición completa.
+- El cliente Ubuntu WSL2 expiró al pedir `172.30.64.1:56882` (status 000). El diagnóstico de solo lectura detectó reglas TCP/UDP `Block` de `PersistentStore`/`Local`, perfil `Public`, Any port/address, ligadas al `node.exe` temporal. Windows no devolvió `NetworkCategory` para la interfaz WSL. El vínculo es una hipótesis de causa, no una prueba de política efectiva.
+- No se ejecutó el script de configuración ni se emitió un comando de modificación/eliminación de reglas. El origen de estas reglas es desconocido y se dejaron intactas; se evita volver a disparar el probe WSL en este equipo.
+- El evaluador nuevo usa `ActiveStore` consistentemente, evalúa HTTP por TCP/Any y distingue coincidencia de perfil confirmada/no coincidente/desconocida. Fixtures PowerShell pasan; la suite local exacta de v38 pasa. LAN físico, política efectiva, online, HTTPS y Windows limpio siguen sin comprobarse.
+- ZIP exacto v38 (`dist/NODRIA-Portable-LAN-20261203-v38.zip`): 178.905.763 bytes, SHA-256 `78b5dcb175f725f895b21a6d8b421c0ba1b74218df9e2fe6a58ee2e54d982c09`. La suite portable local completa terminó con código 0: 33 migraciones, 43 tablas RLS, Auth/RBAC, estado compartido, archivos, recovery offline, checkout de última unidad/idempotencia, persistencia, backup/restore y lifecycle Windows. WSL2 se omitió por la regla persistente observada; no se alteraron reglas.
+- ZIP actual v39 (`dist/NODRIA-Portable-LAN-20261203-v39.zip`): 178.906.434 bytes, SHA-256 `f7b355496ccce65d901ccd54dbec919452af4dd9e875828f73ce0a71e86e1870`. Es una actualización documental de v38 y la suite portable local exacta volvió a pasar con código 0. No se repitió WSL2; LAN física, offline con Internet bloqueado, HTTPS y Windows limpio siguen sin comprobarse.

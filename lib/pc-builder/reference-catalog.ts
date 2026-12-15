@@ -24,7 +24,7 @@ export function getVerifiedReferenceBuilderCatalog() {
     name: product.name,
     brand: product.brand,
     summary: `${product.brand} · modelo ${product.modelNumber}. Precio de catálogo de demostración NODRIA.`,
-    image_url: product.imageUrl,
+    image_url: `/images/pc-builder/${product.id}.jpg`,
     image_alt: product.imageAlt,
     is_published: true,
   }));

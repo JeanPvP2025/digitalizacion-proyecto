@@ -1,4 +1,14 @@
 \set ON_ERROR_STOP on
+\if :{?NODRIA_TEST_SANDBOX}
+\else
+\echo 'Refusing to run: pass -v NODRIA_TEST_SANDBOX=on only for a disposable database.'
+\quit 3
+\endif
+\if :NODRIA_TEST_SANDBOX
+\else
+\echo 'Refusing to run unless NODRIA_TEST_SANDBOX is enabled for a disposable database.'
+\quit 3
+\endif
 \getenv rma_db_password POSTGRES_PASSWORD
 \getenv rma_db_port NODRIA_TEST_DB_PORT
 
@@ -6,18 +16,23 @@
 -- held behind the order lock, then must observe and replay the first outcome.
 -- NODRIA_TEST_DB_PORT is the host-published DB port. Using host.docker.internal
 -- ensures PostgreSQL verifies the explicit password rather than local trust.
+-- Never target a shared developer database or a hosted project. The explicit
+-- psql guard is an additional tripwire; operators must verify their disposable
+-- Supabase copy and unique nodria-qa project id before setting it.
 create extension if not exists dblink with schema extensions;
 
 begin;
-delete from public.return_refunds where return_request_id = '10000000-0000-4000-8000-00000000f301';
-delete from public.return_request_events where return_request_id = '10000000-0000-4000-8000-00000000f301';
-delete from public.return_items where return_request_id = '10000000-0000-4000-8000-00000000f301';
-delete from public.return_requests where id = '10000000-0000-4000-8000-00000000f301';
-delete from public.payment_transactions where id = '10000000-0000-4000-8000-00000000e301';
-delete from public.order_items where id = '10000000-0000-4000-8000-00000000c301';
-delete from public.orders where id = '10000000-0000-4000-8000-00000000b301';
-delete from public.user_role_grants where user_id = '10000000-0000-4000-8000-00000000a302';
-delete from auth.users where id in ('10000000-0000-4000-8000-00000000a301', '10000000-0000-4000-8000-00000000a302');
+do $$
+begin
+  if exists (select 1 from auth.users where id in ('10000000-0000-4000-8000-00000000a301', '10000000-0000-4000-8000-00000000a302'))
+    or exists (select 1 from public.orders where id = '10000000-0000-4000-8000-00000000b301')
+    or exists (select 1 from public.order_items where id = '10000000-0000-4000-8000-00000000c301')
+    or exists (select 1 from public.payment_transactions where id = '10000000-0000-4000-8000-00000000e301')
+    or exists (select 1 from public.return_requests where id = '10000000-0000-4000-8000-00000000f301') then
+    raise exception 'Fixture identifiers already exist; refusing to overwrite or delete existing data';
+  end if;
+end;
+$$;
 
 insert into auth.users (id, aud, role, email, encrypted_password, raw_app_meta_data, raw_user_meta_data)
 values

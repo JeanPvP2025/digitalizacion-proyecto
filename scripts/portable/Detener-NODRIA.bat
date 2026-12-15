@@ -1,0 +1,9 @@
+@echo off
+setlocal
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Stop-NODRIA.ps1"
+set "RESULT=%ERRORLEVEL%"
+if not "%RESULT%"=="0" (
+  echo [NODRIA] No se pudo confirmar una detencion segura. Consulta la consola.
+  pause
+)
+exit /b %RESULT%
