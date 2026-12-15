@@ -154,6 +154,24 @@ function Write-ServiceReadinessDiagnostics([string]$ServiceName) {
 foreach ($required in @($root, $instancePath, $configRoot, $dataRoot, $runRoot, $logRoot, $serviceExe, $win32PowerShell, $serviceHost, $startScript, $serviceStop)) {
   Assert-SafePath $required
 }
+if ($Install) {
+  # Node resolves every ancestor with lstat. LocalService cannot inspect private
+  # user-profile ancestors even when the extracted folder itself grants access.
+  $usersRoot = if ($env:PUBLIC) { Split-Path -Parent ([IO.Path]::GetFullPath($env:PUBLIC)) } else { $null }
+  $rootPrefix = $root.TrimEnd('\') + '\'
+  $driveRoot = [IO.Path]::GetPathRoot($root)
+  if ($root.StartsWith('\\') -or -not $driveRoot -or
+      ([IO.DriveInfo]::new($driveRoot)).DriveType -ne [IO.DriveType]::Fixed -or
+      ($usersRoot -and $rootPrefix.StartsWith($usersRoot.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase)) -or
+      ($env:USERPROFILE -and $rootPrefix.StartsWith($env:USERPROFILE.TrimEnd('\') + '\', [StringComparison]::OrdinalIgnoreCase))) {
+    throw "Install the Windows service from a local machine-wide folder such as C:\ProgramData\NODRIA. User-profile and network paths cannot be used by LocalService. No service or ACL was changed."
+  }
+  $ancestor = Get-Item -LiteralPath $root
+  while ($ancestor) {
+    if ($ancestor.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "NODRIA service paths cannot contain reparse points." }
+    $ancestor = $ancestor.Parent
+  }
+}
 foreach ($optionalConfig in @((Join-Path $configRoot "postgrest.conf"), (Join-Path $configRoot "Caddyfile"))) {
   Assert-SafePath $optionalConfig -Optional
 }

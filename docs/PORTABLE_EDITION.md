@@ -1,5 +1,11 @@
 # NODRIA portable — estado técnico
 
+## Servicio de Windows
+
+Para instalar el servicio, extrae NODRIA en una carpeta local de ámbito de máquina, por ejemplo `C:\ProgramData\NODRIA`. Evita carpetas de perfil de usuario y unidades de red. Node necesita consultar las carpetas antecesoras y LocalService puede recibir `EPERM` aunque tenga acceso a la carpeta extraída. El instalador rechaza esas ubicaciones antes de cambiar permisos o registrar servicios.
+
+Completa primero el alta del administrador desde el lanzador en esa misma carpeta. Detén NODRIA e inicia `Instalar-Servicio-NODRIA.bat` como administrador. Mantén el código protegido frente a escritura por usuarios sin privilegios. El modo portable sigue disponible sin instalar el servicio.
+
 **Fecha de revisión:** 14 de diciembre de 2026. **Estado:** v78 pasó la suite local exacta, pero el cliente WSL2 expiró al descargar storefront mientras una regla `Block` TCP de Caddy coincidía con el ejecutable extraído. No se modificó el firewall. v77 sí pasó una ejecución WSL2 virtual completa; ninguna ejecución equivale a LAN física ni Windows limpio. No hay aceptación de producción.
 
 ## ZIP portable exacto v78 — 2026-12-14

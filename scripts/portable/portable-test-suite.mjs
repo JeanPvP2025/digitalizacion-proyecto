@@ -24,7 +24,19 @@ const lanAddress = lanAddressArg >= 0 ? process.argv[lanAddressArg + 1] : undefi
 const launcherOnly = process.argv.includes("--launcher-only");
 const wslDistributionArg = process.argv.indexOf("--wsl-distribution");
 const wslDistribution = wslDistributionArg >= 0 ? process.argv[wslDistributionArg + 1] : undefined;
-const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), "nodria-portable-test-"));
+// Windows services must run from a machine-wide location accessible to LocalService.
+// Hosted CI uses a unique ProgramData fixture, retaining spaces in the tested path.
+const serviceCi = process.platform === "win32" && process.env.GITHUB_ACTIONS === "true"
+  && process.env.NODRIA_TEST_WINDOWS_SERVICE === "true";
+const tempBase = serviceCi ? process.env.ProgramData : os.tmpdir();
+assertTempBase(tempBase);
+const tempRoot = fs.mkdtempSync(path.join(tempBase, "nodria-portable-test-"));
+
+function assertTempBase(base) {
+  if (!base || !path.isAbsolute(base) || !fs.statSync(base).isDirectory()) {
+    throw new Error("The isolated portable test base must be an existing absolute directory.");
+  }
+}
 const portableScriptDirectory = path.dirname(fileURLToPath(import.meta.url));
 const sandbox = path.join(tempRoot, "NODRIA Portable Test Server");
 const extractionRoot = path.join(tempRoot, "zip-extracted");
@@ -2037,7 +2049,7 @@ try {
     }
   }
   if (safeToRemoveSandbox) {
-    const tempPath = path.resolve(os.tmpdir());
+    const tempPath = path.resolve(tempBase);
     const realRoot = fs.realpathSync(tempRoot);
     const expectedPrefix = path.join(tempPath, "nodria-portable-test-").toLowerCase();
     assert(realRoot.toLowerCase().startsWith(expectedPrefix), "Refusing to remove a path outside the temporary NODRIA test area.");
