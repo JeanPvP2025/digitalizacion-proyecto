@@ -131,6 +131,19 @@ function Write-ServiceReadinessDiagnostics([string]$ServiceName) {
       $signatures = @("MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND", "EACCES", "EPERM", "ENOENT", "EADDRINUSE", "EISDIR", "ENOTDIR", "ERR_INVALID_URL", "ERR_INVALID_ARG_TYPE", "ERR_DLOPEN_FAILED", "ERR_ACCESS_DENIED", "ENOMEM", "UNKNOWN", "TypeError", "SyntaxError", "Cannot find module", "Failed to start server", "permission denied", "access is denied")
       $foundSignatures = @($signatures | Where-Object { $tail.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
       if ($foundSignatures.Count) { Write-Output ("[DIAG] {0}: signatures={1}" -f $name, ($foundSignatures -join ',')) }
+      foreach ($operation in [regex]::Matches($tail, '(?i)(?:EPERM|EACCES):[^\r\n]*?,\s*(open|mkdir|rmdir|unlink|rename|stat|lstat|scandir|read|write|spawn|access)\b')) {
+        Write-Output ("[DIAG] {0}: denied operation={1}" -f $name, $operation.Groups[1].Value.ToLowerInvariant())
+      }
+      $locations = [ordered]@{
+        nextBuild = '[\\/]\.next(?:[-.][A-Za-z0-9_-]+)?[\\/]'
+        nextCache = '[\\/]\.next(?:[-.][A-Za-z0-9_-]+)?[\\/]cache[\\/]'
+        nodeModules = '[\\/]node_modules[\\/]'
+        userProfile = '[\\/](?:AppData|ServiceProfiles)[\\/]'
+        trace = '[\\/]trace(?:\.\d+)?[''"\s]'
+        serverEntry = '[\\/]server\.js[''"\s]'
+      }
+      $foundLocations = @($locations.Keys | Where-Object { $tail -match $locations[$_] })
+      if ($foundLocations.Count) { Write-Output ("[DIAG] {0}: path categories={1}" -f $name, ($foundLocations -join ',')) }
       foreach ($marker in [regex]::Matches($tail, '\[NODRIA-DIAG\] script=(Service-Host|Start-NODRIA|Stop-NODRIA|unknown)(\.ps1)? line=[0-9]+ exception=[A-Za-z0-9_]+( NODRIA-PROCESS-DIAG component=(postgrest|app) exit=-?[0-9]+)?')) {
         Write-Output ("[DIAG] {0}" -f $marker.Value)
       }
