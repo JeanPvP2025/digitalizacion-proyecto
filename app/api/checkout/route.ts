@@ -92,6 +92,9 @@ function checkoutErrorResponse(error: unknown) {
   if (code === "22023") {
     return NextResponse.json({ error: "Revisa los datos de entrega antes de continuar." }, { status: 400 });
   }
+  if (code === "53300") {
+    return NextResponse.json({ error: "Hay demasiados pedidos de invitado en este momento. Espera un minuto y reintenta." }, { status: 429 });
+  }
   if (code === "23514") {
     return NextResponse.json({ error: "Este pedido ya no admite otro resultado de pago." }, { status: 409 });
   }
@@ -192,7 +195,36 @@ function supabaseOrderResponse(
   }, { status });
 }
 
-async function createSupabaseOrder(checkout: CheckoutRequest) {
+async function createGuestOrder(
+  supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>,
+  checkout: CheckoutRequest,
+  request: Request,
+) {
+  if (!consumeRateLimit(`checkout:guest:${clientIp(request)}`, MAX_ATTEMPTS_PER_MINUTE, 60_000)) {
+    return NextResponse.json({ error: "Has realizado demasiados intentos. Espera un minuto y vuelve a probar." }, { status: 429 });
+  }
+  const items = consolidateCheckoutItems(checkout.items);
+  const variants = await loadSellableCheckoutVariants(supabase, items);
+  const cartItems = resolveCheckoutCartItems(items, variants);
+  const address = {
+    fullName: checkout.customer.name, email: checkout.customer.email, phone: checkout.customer.phone,
+    address: checkout.customer.address, postalCode: checkout.customer.postalCode,
+    city: checkout.customer.city, province: checkout.customer.province, countryCode: "ES",
+  };
+  const { data, error } = await supabase.rpc("checkout_as_guest", {
+    p_key: checkout.idempotencyKey, p_items: cartItems, p_address: address,
+  });
+  if (error) throw error;
+  const [row] = rpcOrderSchema.parse(data);
+  return NextResponse.json({
+    mode: "supabase", guest: true, orderId: row.order_id, orderNumber: row.order_number,
+    idempotencyKey: checkout.idempotencyKey, paymentStatus: "approved", orderStatus: "paid",
+    total: row.grand_total, currency: row.currency,
+    message: "Pedido de invitado confirmado. El pago es una simulación y no se ha realizado ningún cargo.",
+  }, { status: 201 });
+}
+
+async function createSupabaseOrder(checkout: CheckoutRequest, request: Request) {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return NextResponse.json({ error: "La finalización de pedidos no está disponible en este momento." }, { status: 503 });
 
@@ -202,7 +234,11 @@ async function createSupabaseOrder(checkout: CheckoutRequest) {
       console.error("NODRIA checkout authentication failed", { status: authError.status ?? "unknown" });
       return NextResponse.json({ error: "No se ha podido validar tu sesión. Inténtalo de nuevo." }, { status: 503 });
     }
-    return NextResponse.json({ error: "Inicia sesión para finalizar el pedido." }, { status: 401 });
+    if (checkout.purchaseMode === "guest") return createGuestOrder(supabase, checkout, request);
+    return NextResponse.json({ error: "Inicia sesión o continúa como invitado para finalizar el pedido." }, { status: 401 });
+  }
+  if (checkout.purchaseMode === "guest") {
+    return NextResponse.json({ error: "Tu sesión ha cambiado. Cierra sesión para reintentar el pedido de invitado con la misma referencia." }, { status: 409 });
   }
   const userId = authData.user.id;
 
@@ -478,7 +514,7 @@ export async function POST(request: Request) {
     if (mode === "demo") {
       return await createDemoOrder({ data: parsed.data, request });
     }
-    return await createSupabaseOrder(parsed.data);
+    return await createSupabaseOrder(parsed.data, request);
   } catch (error) {
     if (error instanceof CheckoutCartError) {
       const status = error.code === "quantity_limit" ? 400 : 409;

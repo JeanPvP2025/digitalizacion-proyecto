@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+## Compra como invitado y acceso desde checkout — 2026-12-15
+
+- Implementados acceso, registro y compra como invitado desde el checkout. Las cuentas conservan el pedido en su historial. Los invitados reciben una referencia y su pedido es visible para ventas en CRM.
+- La migración `20261215130000_guest_checkout.sql` requiere aplicarse a cada base conectada. No se ha aplicado a producción ni se ha desplegado esta revisión.
+- Verificados 392 casos Vitest, 36 Node, TypeScript, ESLint de archivos afectados y la migración con PostgreSQL aislado. La prueba SQL cubre repetición, rechazo de cambios y visibilidad del CRM. Falta validar el flujo completo contra Supabase Auth en un entorno conectado.
+
 ## Compra, pedidos y experiencia móvil — 2026-12-15
 
 - Implementados el detalle de pedido del cliente, enlaces desde confirmación e historial y una presentación móvil de los pedidos de CRM. La vista del cliente exige propiedad del pedido.

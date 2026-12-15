@@ -1,5 +1,11 @@
 # Testing y gates
 
+## Checkout de invitado — 2026-12-15
+
+- `pnpm exec vitest run tests/integration/commerce/checkout-flow.test.ts` cubre el contrato del endpoint y la separación entre cuenta e invitado.
+- `tests/database/guest_checkout.sql` requiere PostgreSQL desechable con todas las migraciones y catálogo con stock. Comprueba repetición idempotente, rechazo de cambios y lectura autorizada desde CRM. También se ejecuta en el runner portable.
+- La validación local usó PostgreSQL 16 aislado y terminó correctamente. La prueba E2E conectada con Supabase Auth y confirmación de correo sigue pendiente.
+
 ## Windows y calidad — 15 de diciembre de 2026
 
 En `a198c0f`, [calidad](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540760771) aprobó instalación congelada, auditoría de dependencias, tipos, ESLint, 53 archivos y 394 casos Vitest, pruebas Node, 19 E2E y build. El [ZIP exacto](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540761543) aprobó en Windows Server 2022 la instalación y retirada del servicio LocalService, persistencia y backup/restauración, además de los flujos de navegador sin HTTP externo.

@@ -124,7 +124,7 @@ export default async function CrmOrdersPage({ searchParams }: { searchParams: Se
           <thead><tr><th>PEDIDO</th><th>CLIENTE</th><th>FECHA</th><th>PEDIDO / PAGO</th><th>PREPARACIÓN</th><th>DEVOLUCIÓN</th><th>TOTAL</th></tr></thead>
           <tbody>{result.rows.map((order) => <tr key={order.order_id}>
             <td data-label="Pedido"><Link href={`/backoffice/crm/pedidos/${order.order_id}`}>{order.order_number} <ArrowRight size={12} /></Link>{order.organization_name && <small>{order.organization_name}</small>}</td>
-            <td data-label="Cliente"><Link href={`/backoffice/crm/clientes/${order.customer_id}`}>{order.customer_name}</Link><small>{order.customer_email}</small></td>
+            <td data-label="Cliente">{order.customer_id ? <Link href={`/backoffice/crm/clientes/${order.customer_id}`}>{order.customer_name}</Link> : <strong>{order.customer_name} · Invitado</strong>}<small>{order.customer_email}</small></td>
             <td data-label="Fecha">{crmDate(order.placed_at)}</td>
             <td data-label="Pedido y pago"><div className={styles.statusStack}><StatusBadge kind="order" value={order.order_status} /><StatusBadge kind="payment" value={order.payment_status} /></div></td>
             <td data-label="Preparación"><StatusBadge kind="fulfillment" value={order.fulfillment_status} /></td>

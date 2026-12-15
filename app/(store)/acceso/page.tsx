@@ -19,7 +19,7 @@ export default function AccessPage({ searchParams }: { searchParams: SearchParam
 async function AccessContent({ searchParams }: { searchParams: SearchParams }) {
   const params = await searchParams;
   const requestedMode = firstValue(params.modo);
-  const initialMode = requestedMode === "actualizar" ? "update" : "signin";
+  const initialMode = requestedMode === "actualizar" ? "update" : requestedMode === "registro" ? "signup" : "signin";
   const callbackError = firstValue(params.error) === "callback";
   const signedOut = firstValue(params.salida) === "1";
   const requestedDestination = firstValue(params.next);

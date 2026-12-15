@@ -315,6 +315,10 @@ img { display: block; max-width: 100%; }
 .compare-remove { padding: 0; color: #8a928a; border: 0; background: transparent; cursor: pointer; font-size: 8px; text-decoration: underline; }
 
 .checkout-layout { display: grid; grid-template-columns: 1.4fr .78fr; gap: 55px; margin-top: 38px; }
+.checkout-auth-options { border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin: 18px 0; background: var(--paper); }
+.checkout-auth-options h2 { font-size: 1.2rem; margin: 0 0 8px; }
+.checkout-auth-options p { margin: 0 0 14px; }
+.checkout-auth-links { display: flex; flex-wrap: wrap; gap: 10px; }
 .checkout-steps { display: flex; gap: 18px; padding: 0 0 17px; border-bottom: 1px solid var(--line); }
 .checkout-step { display: flex; align-items: center; gap: 7px; color: #9aa39a; font: 8px var(--font-mono); }
 .checkout-step i { display: grid; width: 21px; height: 21px; place-items: center; border: 1px solid #d5ddd3; border-radius: 50%; font-style: normal; }
