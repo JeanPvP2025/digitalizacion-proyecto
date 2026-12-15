@@ -1,5 +1,13 @@
 # Matriz de equivalencia funcional NODRIA
 
+## Evidencia complementaria del 15 de diciembre
+
+La prueba Windows del [candidato 26a863d](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49523516210) verificó el navegador sin solicitudes HTTP externas, el chatbot local y cargas autenticadas de 1, 5, 10, 25 y 50 sesiones. A 50 sesiones, la ráfaga observó p95 de 197,1 ms, p99 de 212,5 ms y cero errores. El trabajo completo falló al iniciar el servicio Windows. La corrección de parámetros del supervisor pasó una prueba aislada en Windows PowerShell y requiere el resultado del nuevo CI.
+
+El ZIP local v79 pasó los flujos de navegador con bloqueo de orígenes externos. La prueba HTTPS desde Ubuntu WSL2 agotó el tiempo de conexión y detectó una regla Block de Caddy. La prueba no acredita acceso desde hardware físico. La versión online candidata sigue pendiente de migraciones reconciliadas, credencial de servidor y pruebas autenticadas remotas.
+
+## Referencia histórica de la matriz
+
 **Actualizada:** 2026-12-14. **Fuente:** rutas, Server Actions, componentes, migraciones, RBAC y runners del repositorio. TypeScript, ESLint, 52 archivos/389 Vitest + 35 Node, audit completo, build Next.js 16.5.1/42 rutas, Playwright 19/19, PowerShell/Node syntax y fixture de firewall pasaron en la revisión actual. La suite ZIP exacta v77 pasó WSL2 virtual por HTTPS; la v78 pasó localmente, pero su WSL2 expiró con una regla `Block` TCP de Caddy activa en el host. Ninguna prueba WSL2 equivale a LAN física. No se modificó firewall. Los informes v77/v78 están en `portable/` y junto a sus ZIP. v74 fue interrumpido; v71–v73 fallaron en aserciones del diagnóstico LAN. La migración `20261214100000_restrict_public_inventory_access.sql` pasó en DB efímera, pero no está aplicada en Supabase remoto; allí falta un ledger confiable y no constan tablas nuevas de preferencias/archivos. El deployment público sigue en `b44de1c`; no se desplegó la revisión candidata. `caret-color: transparent` de hidratación reapareció sin origen atribuido. No se verificaron LAN física, offline con Internet bloqueado, Windows limpio/SCM, carga ni flujos autenticados online. Ver [RELEASE_READINESS.md](RELEASE_READINESS.md).
 
 Estados permitidos: **Implementado y verificado**, **Implementado parcialmente**, **Implementado sin verificar**, **No implementado**, **Bloqueado externamente**, **No aplicable, con justificación**.

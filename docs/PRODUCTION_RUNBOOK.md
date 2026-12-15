@@ -10,6 +10,8 @@ Antes de actualizar el esquema, verificar una copia restaurable y ensayar la act
 
 Promover a Production solo después de superar la suite del ZIP exacto, verificar Auth, RLS, checkout, Storage y la recuperación en el entorno conectado y comprobar los criterios de aceptación LAN pendientes. Mantener el despliegue anterior disponible para rollback de aplicación. El rollback de aplicación por sí solo no restaura el esquema.
 
+El diagnóstico de Supabase del 15 de diciembre advierte que la protección de contraseñas filtradas está desactivada. Revisar su disponibilidad y activarla en Auth antes de la aceptación. También señala 13 funciones `SECURITY DEFINER` ejecutables por usuarios autenticados y 8 grupos de políticas permisivas múltiples. Revisar los controles de rol y propiedad de cada función, incluidos los delegados privados, y medir las políticas antes de cambiar permisos. La advertencia por sí sola no demuestra una escalada de privilegios.
+
 > **Estado del hosting actualizado 2026-12-12:** Vercel `nodria-academico` en `https://nodria-academico.vercel.app` sirve Production desde `main`; deployment `dpl_8j3av8XsnmeGaT8upD9QCU7nsW8F` está `READY`. El smoke público verificó HTTP 200 en inicio, catálogo, acceso, configurador, checkout, landing de empresas, búsqueda Supabase (4 resultados), robots y sitemap. El proyecto Netlify anterior fue eliminado; su URL responde “Site not found”. `NEXT_PUBLIC_SITE_URL` de Production apunta al dominio canónico de Vercel. No se hicieron migraciones ni escrituras en Supabase; Auth real, permisos/RLS, Storage y checkout autenticado siguen pendientes de aceptación remota.
 
 ## Alcance
