@@ -27,7 +27,8 @@ function cartFingerprint(lines: CartLine[]) {
   return JSON.stringify(lines.map(({ id, variantId, quantity }) => ({ id, variantId, quantity })).sort((left, right) => left.id.localeCompare(right.id)));
 }
 
-type StoredCheckoutAttempt = { key: string; lines: CartLine[] };
+type PurchaseMode = "account" | "guest";
+type StoredCheckoutAttempt = { key: string; lines: CartLine[]; purchaseMode?: PurchaseMode };
 
 function createIdempotencyKey() {
   const cryptoApi = globalThis.crypto;
@@ -43,7 +44,7 @@ function readStoredCheckoutAttempt(): StoredCheckoutAttempt | null {
   try {
     const stored: unknown = JSON.parse(window.sessionStorage.getItem(IDEMPOTENCY_STORAGE_KEY) ?? "null");
     if (typeof stored !== "object" || stored === null || !("key" in stored) || !("lines" in stored)) return null;
-    const value = stored as { key?: unknown; lines?: unknown };
+    const value = stored as { key?: unknown; lines?: unknown; purchaseMode?: unknown };
     if (typeof value.key !== "string" || !/^[0-9a-f-]{36}$/i.test(value.key) ||
         !Array.isArray(value.lines) || value.lines.length < 1 || value.lines.length > 64) return null;
 
@@ -69,17 +70,19 @@ function readStoredCheckoutAttempt(): StoredCheckoutAttempt | null {
       }];
     });
     if (lines.length !== value.lines.length) return null;
-    return { key: value.key, lines };
+    const purchaseMode = value.purchaseMode === "guest" || value.purchaseMode === "account" ? value.purchaseMode : undefined;
+    return { key: value.key, lines, purchaseMode };
   } catch {
     return null;
   }
 }
 
-function persistCheckoutAttempt(key: string, lines: CartLine[]) {
+function persistCheckoutAttempt(key: string, lines: CartLine[], purchaseMode: PurchaseMode) {
   try {
     // Keep only the item snapshot needed to resume; customer names, email, phone and address are never stored.
     window.sessionStorage.setItem(IDEMPOTENCY_STORAGE_KEY, JSON.stringify({
       key,
+      purchaseMode,
       lines: lines.map(({ id, variantId, name, price, sku, quantity, type }) => ({ id, variantId, name, price, sku, quantity, type })),
     }));
   } catch {
@@ -102,7 +105,7 @@ function clearRequestIdempotencyKey(key: string) {
   }
 }
 
-export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
+export function CheckoutForm({ mode, signedIn }: { mode: CheckoutMode; signedIn: boolean }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<CheckoutResponse | null>(null);
@@ -169,12 +172,13 @@ export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
     };
     const items = toCheckoutCartItems(lines);
     const submittedCart = cartFingerprint(lines);
+    const purchaseMode = readStoredCheckoutAttempt()?.purchaseMode ?? (signedIn ? "account" : "guest");
 
     setSubmitting(true);
     try {
       const idempotencyKey = getRequestIdempotencyKey(idempotencyRef.current);
       idempotencyRef.current = { key: idempotencyKey };
-      persistCheckoutAttempt(idempotencyKey, lines);
+      persistCheckoutAttempt(idempotencyKey, lines, purchaseMode);
       const response = await fetch("/api/checkout", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -183,6 +187,7 @@ export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
           customer,
           idempotencyKey,
           paymentMethod: "approved",
+          ...(mode === "supabase" ? { purchaseMode } : {}),
         }),
       });
       const responseBody: unknown = await response.json().catch(() => null);
@@ -250,7 +255,9 @@ export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
       <p>{result.message} El servidor confirmó el total con el catálogo actual: <strong>{money(result.total)}</strong>.</p>
       <span className="order-id">REFERENCIA · {result.orderNumber}</span>
       <span className="order-id">ESTADO · {result.orderStatus}</span>
-      <div className="confirmation-actions"><Link className="button button--accent" href="/mi-cuenta">Ver mi espacio <ArrowRight size={14} /></Link></div>
+      {result.guest
+        ? <div className="confirmation-actions"><Link className="button button--accent" href="/catalogo">Volver al catálogo <ArrowRight size={14} /></Link></div>
+        : <div className="confirmation-actions"><Link className="button button--accent" href={`/mi-cuenta/pedidos/${result.orderId}`}>Ver detalle del pedido <ArrowRight size={14} /></Link><Link className="button button--dark" href="/mi-cuenta">Ver mi espacio</Link></div>}
       <div className="demo-payment-warning"><ShieldCheck size={13} /> Pedido guardado. El pago es una simulación: no hay cargo ni se solicitan datos de tarjeta.</div>
     </section>;
   }
@@ -265,9 +272,18 @@ export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
         <div className="checkout-steps"><span className="checkout-step"><i>1</i> CARRITO</span><span className="checkout-step active"><i>2</i> ENTREGA Y PAGO</span><span className="checkout-step"><i>3</i> CONFIRMACIÓN</span></div>
         <p className="checkout-auth-note">Usa datos ficticios para la entrega. No se enviará el pedido ni se realizará ningún cargo.</p>
         {recoveredPendingAttempt && <p className="checkout-auth-note" role="status">No se pudo confirmar el resultado del intento anterior. Conservamos temporalmente los artículos y la referencia para que puedas reintentar sin duplicar el pedido; vuelve a introducir los mismos datos de entrega.</p>}
-        {mode === "supabase" && <p className="checkout-auth-note">Para finalizar el pedido, inicia sesión con tu cuenta. <Link href="/acceso?next=%2Fcheckout">Iniciar sesión o crear cuenta</Link></p>}
+        {mode === "supabase" && !recoveredPendingAttempt && (signedIn
+          ? <p className="checkout-auth-note">Comprarás con tu cuenta. El pedido aparecerá en tu espacio personal.</p>
+          : <section className="checkout-auth-options" aria-label="Cómo comprar">
+            <h2>¿Cómo quieres comprar?</h2>
+            <p><strong>Comprar como invitado</strong> · Continúa con tus datos de entrega sin crear una cuenta.</p>
+            <div className="checkout-auth-links">
+              <Link className="button button--dark" href="/acceso?next=%2Fcheckout">Iniciar sesión</Link>
+              <Link className="button button--dark" href="/acceso?modo=registro&next=%2Fcheckout">Crear cuenta</Link>
+            </div>
+          </section>)}
         {mode === "unavailable" && <p className="checkout-error" role="status">La finalización de pedidos no está disponible en este momento.</p>}
-        <section className="form-section"><h2>¿A quién enviamos el pedido?</h2><div className="form-grid"><div className="field"><label htmlFor="name">Nombre y apellidos</label><input id="name" name="name" autoComplete="name" required defaultValue="Alex García" /></div><div className="field"><label htmlFor="email">Correo electrónico</label><input id="email" name="email" type="email" autoComplete="email" required defaultValue="alex.garcia@demo.nodria.test" /></div><div className="field"><label htmlFor="phone">Teléfono</label><input id="phone" name="phone" type="tel" autoComplete="tel" defaultValue="600 000 000" /></div><div className="field field--wide"><label htmlFor="address">Dirección de entrega y facturación</label><input id="address" name="address" autoComplete="street-address" required defaultValue="Calle de la Innovación, 12" /></div><div className="field"><label htmlFor="postalCode">Código postal</label><input id="postalCode" name="postalCode" autoComplete="postal-code" inputMode="numeric" required defaultValue="28013" pattern="[0-9]{5}" title="Introduce un código postal de cinco cifras" /></div><div className="field"><label htmlFor="city">Municipio</label><input id="city" name="city" autoComplete="address-level2" required defaultValue="Madrid" /></div><div className="field"><label htmlFor="province">Provincia</label><input id="province" name="province" autoComplete="address-level1" required defaultValue="Madrid" /></div></div></section>
+        <section className="form-section"><h2>¿A quién enviamos el pedido?</h2><div className="form-grid"><div className="field"><label htmlFor="name">Nombre y apellidos</label><input id="name" name="name" autoComplete="name" required defaultValue="Alex García" /></div><div className="field"><label htmlFor="email">Correo electrónico</label><input id="email" name="email" type="email" autoComplete="email" required defaultValue={mode === "demo" ? "alex.garcia@demo.nodria.test" : ""} /></div><div className="field"><label htmlFor="phone">Teléfono</label><input id="phone" name="phone" type="tel" autoComplete="tel" defaultValue={mode === "demo" ? "600 000 000" : ""} /></div><div className="field field--wide"><label htmlFor="address">Dirección de entrega y facturación</label><input id="address" name="address" autoComplete="street-address" required defaultValue="Calle de la Innovación, 12" /></div><div className="field"><label htmlFor="postalCode">Código postal</label><input id="postalCode" name="postalCode" autoComplete="postal-code" inputMode="numeric" required defaultValue={mode === "demo" ? "28013" : ""} pattern="[0-9]{5}" title="Introduce un código postal de cinco cifras" /></div><div className="field"><label htmlFor="city">Municipio</label><input id="city" name="city" autoComplete="address-level2" required defaultValue={mode === "demo" ? "Madrid" : ""} /></div><div className="field"><label htmlFor="province">Provincia</label><input id="province" name="province" autoComplete="address-level1" required defaultValue={mode === "demo" ? "Madrid" : ""} /></div></div></section>
         <section className="form-section"><h2>Método de pago</h2><p className="payment-intro">El pago de demostración NODRIA se aprobará automáticamente al confirmar el pedido.</p><div className="checkout-payments"><div className="payment-option payment-option--active"><span className="payment-option-copy"><strong>Pago de demostración</strong><small>Confirmación inmediata · sin datos bancarios</small></span><Check aria-hidden="true" size={17} /></div></div><p className="demo-payment-warning"><ShieldCheck size={13} /> Entorno académico: no se realiza ningún cargo, no introduzcas datos de tarjeta y el pedido no se enviará.</p></section>
         {error && <p className="checkout-error" role="alert">{error}</p>}
         <button className="button button--accent checkout-submit" type="submit" disabled={submitting || mode === "unavailable" || cart.length === 0 || subtotal <= 0}>{submitting ? <><LoaderCircle className="spin-icon" size={15} /> Confirmando pedido…</> : <>Confirmar pedido <ArrowRight size={15} /></>}</button>

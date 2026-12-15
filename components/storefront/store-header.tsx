@@ -3,6 +3,7 @@ import { ArrowUpRight } from "lucide-react";
 import { BrandMark } from "@/components/storefront/brand-mark";
 import { SearchBox } from "@/components/storefront/search-box";
 import { CartLink } from "@/components/storefront/store-interactions";
+import { MobileStoreMenu } from "@/components/storefront/mobile-store-menu";
 
 const demoMode = !process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
@@ -36,6 +37,7 @@ export function StoreHeader() {
             <Link aria-label="Mi espacio" className="account-link" href="/mi-cuenta">Mi espacio</Link>
             <CartLink />
           </div>
+          <MobileStoreMenu />
         </div>
         <div className="header-subnav">
           <span className="subnav-label">EXPLORA</span>

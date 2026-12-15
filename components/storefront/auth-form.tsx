@@ -86,7 +86,10 @@ export function AuthForm({ demoMode, redirectTo, preserveRequestedDestination, i
         const { data: result, error: authError } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { full_name: name, ...(bootstrapCode ? { bootstrap_code: bootstrapCode } : {}) } },
+          options: {
+            data: { full_name: name, ...(bootstrapCode ? { bootstrap_code: bootstrapCode } : {}) },
+            emailRedirectTo: new URL(`/auth/callback?next=${encodeURIComponent(redirectTo)}`, window.location.origin).toString(),
+          },
         });
         if (authError) throw authError;
 

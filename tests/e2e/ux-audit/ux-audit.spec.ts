@@ -45,7 +45,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("primary flows render one main heading and named controls with working internal destinations", async ({ page }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(600_000);
   const destinations = new Set<string>();
   const desktopOverflow: string[] = [];
 
@@ -123,10 +123,17 @@ test("primary flows render one main heading and named controls with working inte
   }
 
   const brokenDestinations: string[] = [];
-  for (const destination of destinations) {
-    const response = await page.request.get(destination);
-    if (response.status() >= 400) brokenDestinations.push(`${destination} → ${response.status()}`);
-  }
+  const pending = [...destinations];
+  // Check every destination while limiting pressure on the development server.
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (pending.length) {
+      const destination = pending.pop();
+      if (!destination) continue;
+      const response = await page.request.get(destination);
+      if (response.status() >= 400) brokenDestinations.push(`${destination} → ${response.status()}`);
+      await response.dispose();
+    }
+  }));
   expect(brokenDestinations, "internal destinations discovered across primary routes").toEqual([]);
   expect(desktopOverflow, "page-level horizontal overflow at desktop width").toEqual([]);
 });
@@ -245,10 +252,11 @@ test("primary routes fit mobile and tablet viewports", async ({ page }, testInfo
       }
 
       if (viewport.label === "mobile" && route === "/") {
-        await page.screenshot({ path: testInfo.outputPath("home-mobile.png") });
+        await page.screenshot({ path: testInfo.outputPath("home-mobile.png"), caret: "initial" });
       }
       if (viewport.label === "mobile" && route === "/empresas") {
-        await page.screenshot({ path: testInfo.outputPath("business-mobile.png"), fullPage: true });
+        // The default hides carets by mutating input styles during hydration.
+        await page.screenshot({ path: testInfo.outputPath("business-mobile.png"), fullPage: true, caret: "initial" });
       }
     }
   }

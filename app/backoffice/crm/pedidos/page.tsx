@@ -119,17 +119,17 @@ export default async function CrmOrdersPage({ searchParams }: { searchParams: Se
           {hasFilters && <Link href="/backoffice/crm/pedidos">Limpiar filtros</Link>}
         </form>
 
-        {result.rows.length ? <div className={styles.tableWrap}><table className={styles.table}>
+        {result.rows.length ? <div className={styles.tableWrap}><table className={`${styles.table} ${styles.responsiveOrderTable}`}>
           <caption className="sr-only">Pedidos, clientes, pago, preparación y devoluciones</caption>
           <thead><tr><th>PEDIDO</th><th>CLIENTE</th><th>FECHA</th><th>PEDIDO / PAGO</th><th>PREPARACIÓN</th><th>DEVOLUCIÓN</th><th>TOTAL</th></tr></thead>
           <tbody>{result.rows.map((order) => <tr key={order.order_id}>
-            <td><Link href={`/backoffice/crm/pedidos/${order.order_id}`}>{order.order_number} <ArrowRight size={12} /></Link>{order.organization_name && <small>{order.organization_name}</small>}</td>
-            <td><Link href={`/backoffice/crm/clientes/${order.customer_id}`}>{order.customer_name}</Link><small>{order.customer_email}</small></td>
-            <td>{crmDate(order.placed_at)}</td>
-            <td><div className={styles.statusStack}><StatusBadge kind="order" value={order.order_status} /><StatusBadge kind="payment" value={order.payment_status} /></div></td>
-            <td><StatusBadge kind="fulfillment" value={order.fulfillment_status} /></td>
-            <td><StatusBadge kind="return" value={order.return_status} /></td>
-            <td><strong>{crmMoney(order.grand_total, order.currency)}</strong></td>
+            <td data-label="Pedido"><Link href={`/backoffice/crm/pedidos/${order.order_id}`}>{order.order_number} <ArrowRight size={12} /></Link>{order.organization_name && <small>{order.organization_name}</small>}</td>
+            <td data-label="Cliente">{order.customer_id ? <Link href={`/backoffice/crm/clientes/${order.customer_id}`}>{order.customer_name}</Link> : <strong>{order.customer_name} · Invitado</strong>}<small>{order.customer_email}</small></td>
+            <td data-label="Fecha">{crmDate(order.placed_at)}</td>
+            <td data-label="Pedido y pago"><div className={styles.statusStack}><StatusBadge kind="order" value={order.order_status} /><StatusBadge kind="payment" value={order.payment_status} /></div></td>
+            <td data-label="Preparación"><StatusBadge kind="fulfillment" value={order.fulfillment_status} /></td>
+            <td data-label="Devolución"><StatusBadge kind="return" value={order.return_status} /></td>
+            <td data-label="Total"><strong>{crmMoney(order.grand_total, order.currency)}</strong></td>
           </tr>)}</tbody>
         </table></div> : <div className={styles.empty}><PackageSearch size={22} /><div><strong>{hasFilters ? "No hay pedidos que coincidan" : "Aún no hay pedidos"}</strong><p>{hasFilters ? "Prueba a cambiar los filtros o buscar por otro dato." : "Los pedidos confirmados aparecerán aquí con el estado de pago, preparación y devolución."}</p></div>{hasFilters && <Link href="/backoffice/crm/pedidos">Ver todos los pedidos</Link>}</div>}
 

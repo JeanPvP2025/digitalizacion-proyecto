@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { assertLocalDemoMode } from "@/lib/server/data-mode";
+import { getDemoDataDirectory } from "@/lib/server/demo-data-directory";
 
 export type DemoOrderRecord = {
   id: string;
@@ -24,8 +25,9 @@ export type DemoOrderRecord = {
   timeline: Array<{ event: string; label: string; createdAt: string }>;
 };
 
-const dataDirectory = join(process.cwd(), ".data");
-const dataFile = join(dataDirectory, "orders.json");
+function getDataFile() {
+  return join(getDemoDataDirectory(), "orders.json");
+}
 let writeQueue: Promise<unknown> = Promise.resolve();
 
 export class DemoOrderIdempotencyConflict extends Error {
@@ -46,7 +48,7 @@ function payloadFingerprint(order: DemoOrderRecord) {
 async function readRecords(): Promise<DemoOrderRecord[]> {
   assertLocalDemoMode();
   try {
-    const contents = await readFile(dataFile, "utf8");
+    const contents = await readFile(getDataFile(), "utf8");
     const parsed: unknown = JSON.parse(contents);
     return Array.isArray(parsed) ? parsed as DemoOrderRecord[] : [];
   } catch (error) {
@@ -58,6 +60,8 @@ async function readRecords(): Promise<DemoOrderRecord[]> {
 export async function persistDemoOrder(order: DemoOrderRecord): Promise<DemoOrderRecord> {
   assertLocalDemoMode();
   const operation = writeQueue.then(async () => {
+    const dataDirectory = getDemoDataDirectory();
+    const dataFile = getDataFile();
     await mkdir(dataDirectory, { recursive: true });
     const records = await readRecords();
     const fingerprint = payloadFingerprint(order);

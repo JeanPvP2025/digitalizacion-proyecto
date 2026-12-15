@@ -1,5 +1,11 @@
 # Testing y gates
 
+## Checkout de invitado — 2026-12-15
+
+- `pnpm exec vitest run tests/integration/commerce/checkout-flow.test.ts` cubre el contrato del endpoint y la separación entre cuenta e invitado.
+- `tests/database/guest_checkout.sql` requiere PostgreSQL desechable con todas las migraciones y catálogo con stock. Comprueba repetición idempotente, rechazo de cambios y lectura autorizada desde CRM. También se ejecuta en el runner portable.
+- La validación local usó PostgreSQL 16 aislado y terminó correctamente. La prueba E2E conectada con Supabase Auth y confirmación de correo sigue pendiente.
+
 ## Windows y calidad — 15 de diciembre de 2026
 
 En `a198c0f`, [calidad](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540760771) aprobó instalación congelada, auditoría de dependencias, tipos, ESLint, 53 archivos y 394 casos Vitest, pruebas Node, 19 E2E y build. El [ZIP exacto](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540761543) aprobó en Windows Server 2022 la instalación y retirada del servicio LocalService, persistencia y backup/restauración, además de los flujos de navegador sin HTTP externo.
@@ -383,3 +389,9 @@ El workflow Windows activa `NODRIA_TEST_LOAD=true` al probar el ZIP extraído. T
 Las líneas `[LOAD]` recogen latencia media, p95/p99, peticiones por segundo, errores, CPU estimada, memoria y conexiones/bloqueos muestreados, y el tiempo de una consulta PostgreSQL con `EXPLAIN ANALYZE`. Son ráfagas cortas en una sola máquina. El muestreo puede omitir picos y la CPU incluye trabajo de observación. No acreditan capacidad sostenida, hardware mínimo ni rendimiento en una LAN física.
 
 La suite de navegador bloquea solicitudes HTTP a otros orígenes y recursos remotos del optimizador de imágenes. Comprueba el chatbot local y falla si los recorridos probados intentan acceder a recursos externos. Esta prueba no deshabilita Internet en el sistema operativo ni bloquea el tráfico saliente del servidor.
+
+# Validación de compra y experiencia móvil
+
+- `pnpm exec playwright test tests/e2e/mobile-commerce.spec.ts` comprueba navegación con teclado, compra demo hasta el detalle del cliente y desbordamientos en 320, 390 y 768 px.
+- `powershell -NoProfile -File tests/e2e/checkout-connected/run.ps1` ejecuta la suite conectada sobre un Supabase efímero. Incluye la consulta del mismo pedido por el cliente y ventas, y el aislamiento frente a otra cuenta. Requiere Docker operativo.
+- La suite demo guarda sus pedidos y resultados en un directorio exclusivo bajo la carpeta temporal del sistema. No utiliza los pedidos de `.data` del proyecto.

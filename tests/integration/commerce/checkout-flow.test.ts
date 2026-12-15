@@ -195,6 +195,41 @@ describe("connected Supabase checkout", () => {
     checkout = await import("@/app/api/checkout/route");
   });
 
+  it("places a guest order through the restricted guest RPC using server-resolved variants", async () => {
+    const clients = makeConnectedClients();
+    const rpc = vi.fn().mockResolvedValue({
+      data: [{ order_id: clients.orderId, order_number: "NOD-20261007-ABCDEF1234", grand_total: "629.00", currency: "EUR" }],
+      error: null,
+    });
+    checkoutMocks.createUserClient.mockResolvedValue({
+      ...clients.userClient,
+      auth: { getUser: async () => ({ data: { user: null }, error: { name: "AuthSessionMissingError" } }) },
+      rpc,
+    });
+    const body = makeBody({ items: [{ variantId, quantity: 1 }] });
+    const response = await request({ ...body, purchaseMode: "guest" });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ guest: true, orderId: clients.orderId, orderStatus: "paid" });
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenCalledWith("checkout_as_guest", {
+      p_key: body.idempotencyKey,
+      p_items: [{ variant_id: variantId, quantity: 1 }],
+      p_address: expect.objectContaining({ email: customer.email, countryCode: "ES" }),
+    });
+  });
+
+  it("requires explicit guest mode and rejects a guest retry after signing in", async () => {
+    const clients = makeConnectedClients();
+    checkoutMocks.createUserClient.mockResolvedValue({
+      ...clients.userClient,
+      auth: { getUser: async () => ({ data: { user: null }, error: { name: "AuthSessionMissingError" } }) },
+    });
+    expect((await request(makeBody())).status).toBe(401);
+    checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);
+    expect((await request({ ...makeBody(), purchaseMode: "guest" })).status).toBe(409);
+    expect(clients.getOrderCreateCount()).toBe(0);
+  });
+
   it("creates one order from server-priced data and settles an approved payment", async () => {
     const clients = makeConnectedClients();
     checkoutMocks.createUserClient.mockResolvedValue(clients.userClient);

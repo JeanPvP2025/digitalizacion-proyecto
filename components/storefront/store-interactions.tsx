@@ -218,7 +218,7 @@ export function CartLink() {
     return () => { window.removeEventListener("nodria:cart", update); window.removeEventListener("storage", update); };
   }, []);
   return <>
-    <Link className="header-cart" href="/carrito">
+    <Link className="header-cart" href="/carrito" aria-label={`Carrito ${count} ${count === 1 ? "artículo" : "artículos"}`}>
       <ShoppingBag aria-hidden="true" size={18} strokeWidth={1.7} />
       <span className="header-cart-label">Carrito</span>
       <span className="cart-count">{count}</span>
@@ -230,6 +230,7 @@ export function CartLink() {
 export function ProductActions({ product, compact = false }: { product: Product; compact?: boolean }) {
   const [saved, setSaved] = useState(false);
   const [added, setAdded] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [addFailed, setAddFailed] = useState(false);
   const [compared, setCompared] = useState(false);
   const [preferencePending, setPreferencePending] = useState(false);
@@ -284,8 +285,9 @@ export function ProductActions({ product, compact = false }: { product: Product;
 
   return (
     <div className={`product-actions${compact ? " product-actions--compact" : ""}`}>
-      <button className="button button--dark add-button" type="button" disabled={product.stock < 1} onClick={() => {
+      <button className="button button--dark add-button" type="button" disabled={product.stock < 1 || adding} aria-busy={adding} onClick={() => {
         setAddFailed(false);
+        setAdding(true);
         void addToCart(product).then(() => {
           setAdded(true);
           window.setTimeout(() => setAdded(false), 1700);
@@ -293,10 +295,10 @@ export function ProductActions({ product, compact = false }: { product: Product;
           setAdded(false);
           setAddFailed(true);
           window.setTimeout(() => setAddFailed(false), 2400);
-        });
+        }).finally(() => setAdding(false));
       }}>
         {added ? <Check size={16} /> : <ShoppingBag size={16} />}
-        {product.stock < 1 ? "No disponible" : addFailed ? "No se pudo guardar" : added ? "Añadido" : "Añadir al carrito"}
+        {product.stock < 1 ? "No disponible" : adding ? "Guardando…" : addFailed ? "No se pudo guardar" : added ? "Añadido" : "Añadir al carrito"}
       </button>
       <button aria-label={saved ? "Quitar de favoritos" : "Guardar en favoritos"} aria-pressed={saved} className={`icon-button${saved ? " is-active" : ""}`} disabled={preferencePending} title={preferenceError || undefined} type="button" onClick={() => void toggleFavorite()}><Heart size={17} fill={saved ? "currentColor" : "none"} /></button>
       {!compact && <button aria-pressed={compared} className={`compare-mini${compared ? " is-active" : ""}`} disabled={preferencePending} title={preferenceError || undefined} type="button" onClick={() => void toggleCompare()}>{compared ? "En comparador" : "Comparar"}</button>}

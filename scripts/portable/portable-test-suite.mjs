@@ -908,6 +908,10 @@ async function main() {
   assert(fs.existsSync(auditIntegrityTest), "The audit coverage regression test is missing from the source test suite.");
   run(psql, [...psqlArgs, "-d", "nodria", "-f", auditIntegrityTest], { env });
   console.log("[PASS] sensitive role and organization mutations record actor, operation, entity, and changed columns");
+  const guestCheckoutTest = path.resolve(portableScriptDirectory, "../../tests/database/guest_checkout.sql");
+  assert(fs.existsSync(guestCheckoutTest), "The guest checkout regression test is missing.");
+  run(psql, [...psqlArgs, "-d", "nodria", "-f", guestCheckoutTest], { env });
+  console.log("[PASS] guest checkout, replay isolation and staff CRM visibility");
   run(psql, [...psqlArgs, "-d", "nodria", "-c", `
     SET ROLE authenticated;
     CREATE TABLE private.rls_auto_enable_acl_probe (id integer PRIMARY KEY);

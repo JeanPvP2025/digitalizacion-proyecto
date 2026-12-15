@@ -1,5 +1,21 @@
 # Estado del proyecto
 
+## Compra como invitado y acceso desde checkout — 2026-12-15
+
+- Implementados acceso, registro y compra como invitado desde el checkout. Las cuentas conservan el pedido en su historial. Los invitados reciben una referencia y su pedido es visible para ventas en CRM.
+- La migración `20261215164120_guest_checkout.sql` se aplicó al proyecto conectado y su versión coincide con el historial remoto. Vercel publicó `fbb9aff` en producción, deployment `dpl_GDcbFBwzByScxeudQ4KWohvADqAN`.
+- En el sitio público se verificaron las opciones de invitado, acceso y registro desde un navegador móvil. La comprobación no creó pedidos ni cuentas reales.
+- Verificados 392 casos Vitest, 36 Node, TypeScript, ESLint de archivos afectados y la migración con PostgreSQL aislado. La prueba SQL cubre repetición, rechazo de cambios y visibilidad del CRM. Falta validar el flujo completo contra Supabase Auth en un entorno conectado.
+
+## Compra, pedidos y experiencia móvil — 2026-12-15
+
+- Implementados el detalle de pedido del cliente, enlaces desde confirmación e historial y una presentación móvil de los pedidos de CRM. La vista del cliente exige propiedad del pedido.
+- La navegación móvil incluye un menú accesible, controles táctiles y mejoras de lectura en catálogo, carrito y formularios.
+- El deployment de Vercel comprobado sirve `ba54868`. La revisión actual permanece local y aún no está publicada.
+- Vitest 390/390, Node 36/36 y Playwright demo 22/22. Se comprobaron diez rutas del deployment público a 390 px, con acceso redirigido para las áreas privadas.
+- Tras añadir el estado de guardado del carrito, los dos recorridos de compra afectados pasaron dos repeticiones cada uno.
+- La prueba conectada de cliente y ventas está preparada en `tests/e2e/checkout-connected`. Su ejecución local se bloqueó al no estar disponible el motor Linux de Docker Desktop.
+
 ## Corrección de checkout online — 2026-12-15
 
 - **Causa confirmada:** el deployment online servía una revisión que devolvía 503 antes de crear el pedido si faltaba `SUPABASE_SECRET_KEY`/`SUPABASE_SERVICE_ROLE_KEY`. Vercel Production no tiene esa credencial. La comprobación impedía el checkout aunque el usuario estuviera autenticado.

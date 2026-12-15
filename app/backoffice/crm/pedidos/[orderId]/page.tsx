@@ -48,7 +48,7 @@ export default async function CrmOrderDetailPage({ params }: { params: Params })
     <main className={styles.page}>
       <Link className={styles.backLink} href="/backoffice/crm/pedidos"><ArrowLeft size={13} /> Todos los pedidos</Link>
       <div className={styles.heading}>
-        <div><p className={styles.eyebrow}>NODRIA · CRM · PEDIDO</p><h1>{order.order_number}</h1><p>Pedido del <Link href={`/backoffice/crm/clientes/${order.customer_id}`}>{order.customer_name}</Link> · {order.customer_email} · {crmDate(order.placed_at)}</p></div>
+        <div><p className={styles.eyebrow}>NODRIA · CRM · PEDIDO</p><h1>{order.order_number}</h1><p>Pedido de {order.customer_id ? <Link href={`/backoffice/crm/clientes/${order.customer_id}`}>{order.customer_name}</Link> : `${order.customer_name} (invitado)`} · {order.customer_email} · {crmDate(order.placed_at)}</p></div>
         <Link className={styles.headingAction} href="/backoffice"><PackageCheck size={14} /> Operaciones de pedido</Link>
       </div>
       <CrmSectionNav active="orders" />
@@ -76,7 +76,7 @@ export default async function CrmOrderDetailPage({ params }: { params: Params })
         <aside>
           <section className={styles.panel} aria-labelledby="order-customer-title">
             <div className={styles.panelHeading}><div><p>CUENTA</p><h2 id="order-customer-title">Cliente</h2></div><ReceiptText size={17} /></div>
-            <div style={{ padding: "15px 17px" }}><p className={styles.summaryLine}><strong>{order.customer_name}</strong></p><p className={styles.summaryLine}>{order.customer_email}</p>{order.organization_name && <p className={styles.summaryLine}><strong>Empresa</strong> {order.organization_name}</p>}<Link className={styles.backLink} href={`/backoffice/crm/clientes/${order.customer_id}`} style={{ marginTop: 14, marginBottom: 0 }}>Abrir ficha del cliente <ArrowRight size={13} /></Link></div>
+            <div style={{ padding: "15px 17px" }}><p className={styles.summaryLine}><strong>{order.customer_name}</strong></p><p className={styles.summaryLine}>{order.customer_email}</p>{order.organization_name && <p className={styles.summaryLine}><strong>Empresa</strong> {order.organization_name}</p>}{order.customer_id ? <Link className={styles.backLink} href={`/backoffice/crm/clientes/${order.customer_id}`} style={{ marginTop: 14, marginBottom: 0 }}>Abrir ficha del cliente <ArrowRight size={13} /></Link> : <p className={styles.summaryLine}>Compra como invitado</p>}</div>
           </section>
           <section className={styles.panel} aria-labelledby="order-total-title" style={{ marginTop: 14 }}>
             <div className={styles.panelHeading}><div><p>RESUMEN ECONÓMICO</p><h2 id="order-total-title">Total del pedido</h2></div></div>

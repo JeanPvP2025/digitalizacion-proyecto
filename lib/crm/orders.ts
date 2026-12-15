@@ -42,7 +42,7 @@ const customerProfileSchema = z.object({
 const orderRowSchema = z.object({
   order_id: z.string().uuid(),
   order_number: z.string(),
-  customer_id: z.string().uuid(),
+  customer_id: z.string().uuid().nullable(),
   customer_name: z.string(),
   customer_email: z.string(),
   organization_name: z.string().nullable(),

@@ -36,6 +36,7 @@ export const checkoutRequestSchema = z.object({
   idempotencyKey: z.uuid(),
   customer: checkoutCustomerSchema,
   paymentMethod: z.literal("approved").optional(),
+  purchaseMode: z.enum(["account", "guest"]).optional(),
 }).strict();
 
 export const checkoutPaymentStatusSchema = z.enum(["approved", "declined", "insufficient_funds", "processing", "temporary_error"]);
@@ -60,6 +61,7 @@ const supabaseCheckoutResponseSchema = z.object({
   total: z.number().finite().nonnegative(),
   currency: z.string().regex(/^[A-Z]{3}$/),
   message: z.string().min(1).max(300),
+  guest: z.literal(true).optional(),
 }).strict();
 
 export const checkoutResponseSchema = z.discriminatedUnion("mode", [

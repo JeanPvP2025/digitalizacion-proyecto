@@ -1,5 +1,12 @@
 # Registro de decisiones
 
+## D-039 — Compra sin cuenta
+
+- **Fecha:** 2026-12-15.
+- **Estado:** Implementado localmente.
+- **Decisión:** permitir pedidos sin identidad de cuenta mediante una RPC limitada al rol anónimo. Se reutilizan las reglas transaccionales de precios y stock. Una clave UUID aleatoria identifica los reintentos y se comprueba la huella del contenido.
+- **Consecuencias:** el pedido conserva los datos de entrega para personal autorizado. No se vincula automáticamente a cuentas por correo. La referencia de pedido no concede acceso a una ficha privada.
+
 ## D-038 — Hosting online canónico en Vercel
 
 - **Fecha:** 2026-12-12

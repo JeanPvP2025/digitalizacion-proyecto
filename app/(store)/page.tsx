@@ -91,15 +91,15 @@ export default async function HomePage() {
                 Portal y cotizaciones para empresas <ArrowUpRight aria-hidden="true" size={14} />
               </Link>
             </div>
-            <div className="hero-trust" aria-label="Garantías del catálogo">
+            <div className="hero-trust" aria-label="Servicios de NODRIA">
               <div>
-                <strong>Stock en tienda</strong>
-                <span>ENVÍOS EN 24/48 HORAS</span>
+                <strong>Catálogo técnico</strong>
+                <span>PRODUCTOS Y REDES</span>
               </div>
               <span className="trust-separator" aria-hidden="true" />
               <div>
-                <strong>Marcas oficiales</strong>
-                <span>FABRICANTES LÍDERES</span>
+                <strong>Compra simulada</strong>
+                <span>SIN CARGOS REALES</span>
               </div>
               <span className="trust-separator" aria-hidden="true" />
               <div>
