@@ -11,7 +11,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run && node --test tests/catalog-data/dataset.test.mjs tests/catalog-data/verified-reference-catalog.test.mjs lib/catalog-mapping.test.mjs lib/quotes/submit.test.mjs tests/commerce/cart.test.mjs scripts/portable/package-metadata.test.mjs scripts/portable/edge-runtime-metadata.test.mjs scripts/portable/zip-reproducibility.test.mjs",
+    "test": "vitest run && node --test tests/catalog-data/dataset.test.mjs tests/catalog-data/verified-reference-catalog.test.mjs lib/catalog-mapping.test.mjs lib/quotes/submit.test.mjs tests/commerce/cart.test.mjs scripts/portable/package-metadata.test.mjs scripts/portable/edge-runtime-metadata.test.mjs scripts/portable/zip-reproducibility.test.mjs scripts/portable/test-http-transport.test.mjs",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "portable:runtime": "node scripts/portable/download-binaries.mjs && node scripts/portable/download-node-runtime.mjs && node scripts/portable/download-edge-runtimes.mjs",
