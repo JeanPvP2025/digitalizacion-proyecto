@@ -1,5 +1,15 @@
 # Runbook de la tienda de demostración NODRIA
 
+## Preparación del candidato de diciembre de 2026
+
+La preview del candidato compila y responde en las rutas públicas. El proyecto conectado `nodria-staging` no tiene historial de migraciones registrado. La inspección de solo lectura encontró las tablas base requeridas y cero ciclos de categorías. No encontró `user_store_preferences`, `account_files` ni las RPC nuevas de carrito, preferencias y archivos. No se modificó la base.
+
+Vercel tiene las variables públicas de Supabase, pero la lista de nombres no incluye `SUPABASE_SECRET_KEY` ni `SUPABASE_SERVICE_ROLE_KEY`. El checkout conectado y los archivos requieren una credencial de servidor. Configurar `SUPABASE_SECRET_KEY` como variable sensible de Vercel para el entorno correspondiente. No copiarla a variables `NEXT_PUBLIC_*`, al repositorio ni al chat. Volver a desplegar la preview después de configurarla y verificar un pedido ficticio y un archivo privado con una cuenta de prueba autorizada.
+
+Antes de actualizar el esquema, verificar una copia restaurable y ensayar la actualización en una base aislada que reproduzca el esquema existente. Conciliar las definiciones y permisos remotos con las migraciones locales, puesto que no hay ledger. Las migraciones nuevas empiezan en `20261130100000_authenticated_shared_cart.sql` y terminan en `20261214100000_restrict_public_inventory_access.sql`. Revisar cada una en orden y registrar su versión después de verificarla. Las dos migraciones históricas de catálogo editadas requieren comparación de datos y no deben repetirse automáticamente. Las revocaciones de permisos pueden afectar al código anterior durante el cambio. Preparar una ventana coordinada y un procedimiento de restauración compatible antes de aplicar cambios.
+
+Promover a Production solo después de superar la suite del ZIP exacto, verificar Auth, RLS, checkout, Storage y la recuperación en el entorno conectado y comprobar los criterios de aceptación LAN pendientes. Mantener el despliegue anterior disponible para rollback de aplicación. El rollback de aplicación por sí solo no restaura el esquema.
+
 > **Estado del hosting actualizado 2026-12-12:** Vercel `nodria-academico` en `https://nodria-academico.vercel.app` sirve Production desde `main`; deployment `dpl_8j3av8XsnmeGaT8upD9QCU7nsW8F` está `READY`. El smoke público verificó HTTP 200 en inicio, catálogo, acceso, configurador, checkout, landing de empresas, búsqueda Supabase (4 resultados), robots y sitemap. El proyecto Netlify anterior fue eliminado; su URL responde “Site not found”. `NEXT_PUBLIC_SITE_URL` de Production apunta al dominio canónico de Vercel. No se hicieron migraciones ni escrituras en Supabase; Auth real, permisos/RLS, Storage y checkout autenticado siguen pendientes de aceptación remota.
 
 ## Alcance
