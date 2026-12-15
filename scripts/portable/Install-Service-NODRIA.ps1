@@ -128,6 +128,9 @@ function Write-ServiceReadinessDiagnostics([string]$ServiceName) {
       $tail = (Get-Content -LiteralPath $path -Tail 150 -ErrorAction Stop) -join "`n"
       $matches = @($patterns.Keys | Where-Object { $tail -match $patterns[$_] })
       Write-Output ("[DIAG] {0}: categories={1}" -f $name, ($matches -join ','))
+      $signatures = @("MODULE_NOT_FOUND", "ERR_MODULE_NOT_FOUND", "EACCES", "EPERM", "ENOENT", "EADDRINUSE", "EISDIR", "ENOTDIR", "ERR_INVALID_URL", "ERR_INVALID_ARG_TYPE", "ERR_DLOPEN_FAILED", "ERR_ACCESS_DENIED", "ENOMEM", "UNKNOWN", "TypeError", "SyntaxError", "Cannot find module", "Failed to start server", "permission denied", "access is denied")
+      $foundSignatures = @($signatures | Where-Object { $tail.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 })
+      if ($foundSignatures.Count) { Write-Output ("[DIAG] {0}: signatures={1}" -f $name, ($foundSignatures -join ',')) }
       foreach ($marker in [regex]::Matches($tail, '\[NODRIA-DIAG\] script=(Service-Host|Start-NODRIA|Stop-NODRIA|unknown)(\.ps1)? line=[0-9]+ exception=[A-Za-z0-9_]+( NODRIA-PROCESS-DIAG component=(postgrest|app) exit=-?[0-9]+)?')) {
         Write-Output ("[DIAG] {0}" -f $marker.Value)
       }
