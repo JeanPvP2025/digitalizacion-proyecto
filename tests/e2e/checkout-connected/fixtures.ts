@@ -18,6 +18,7 @@ export type CheckoutConnectedFixtures = {
     retry: CheckoutConnectedUser;
     raceA: CheckoutConnectedUser;
     raceB: CheckoutConnectedUser;
+    staff: CheckoutConnectedUser;
   };
 };
 
@@ -101,6 +102,7 @@ export function emptyFixtures(): CheckoutConnectedFixtures {
       retry: makeUser("retry"),
       raceA: makeUser("race-a"),
       raceB: makeUser("race-b"),
+      staff: makeUser("sales"),
     },
   };
 }
@@ -157,6 +159,7 @@ export async function cleanupFixtures(admin: SupabaseClient, fixtures: CheckoutC
     delete from public.orders where customer_id = any(${userArray});
     delete from public.cart_items where cart_id in (select id from public.carts where user_id = any(${userArray}));
     delete from public.carts where user_id = any(${userArray});
+    delete from public.user_role_grants where user_id = any(${userArray});
     delete from public.inventory where variant_id = any(${variantArray});
     delete from public.product_variants where id = any(${variantArray});
     delete from public.products where id = any(${productArray});
@@ -216,13 +219,18 @@ export async function createFixtures(admin: SupabaseClient, fixtures: CheckoutCo
   }
 
   for (const user of Object.values(fixtures.users)) {
-    const { error } = await admin.auth.admin.createUser({
+    const { data, error } = await admin.auth.admin.createUser({
       email: user.email,
       password: user.password,
       email_confirm: true,
       user_metadata: { full_name: user.name },
     });
     if (error) throw error;
+    if (user.email === fixtures.users.staff.email) {
+      const id = data.user?.id;
+      if (!id || !/^[0-9a-f-]{36}$/i.test(id)) throw new Error("Invalid staff fixture user id.");
+      runLocalSql(`insert into public.user_role_grants (user_id, role, granted_by) values ('${id}', 'sales_manager', '${id}');`);
+    }
   }
   await writeFixtures(fixtures);
 }

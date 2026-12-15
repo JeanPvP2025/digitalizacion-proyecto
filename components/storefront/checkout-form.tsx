@@ -250,7 +250,7 @@ export function CheckoutForm({ mode }: { mode: CheckoutMode }) {
       <p>{result.message} El servidor confirmó el total con el catálogo actual: <strong>{money(result.total)}</strong>.</p>
       <span className="order-id">REFERENCIA · {result.orderNumber}</span>
       <span className="order-id">ESTADO · {result.orderStatus}</span>
-      <div className="confirmation-actions"><Link className="button button--accent" href="/mi-cuenta">Ver mi espacio <ArrowRight size={14} /></Link></div>
+      <div className="confirmation-actions"><Link className="button button--accent" href={`/mi-cuenta/pedidos/${result.orderId}`}>Ver detalle del pedido <ArrowRight size={14} /></Link><Link className="button button--dark" href="/mi-cuenta">Ver mi espacio</Link></div>
       <div className="demo-payment-warning"><ShieldCheck size={13} /> Pedido guardado. El pago es una simulación: no hay cargo ni se solicitan datos de tarjeta.</div>
     </section>;
   }

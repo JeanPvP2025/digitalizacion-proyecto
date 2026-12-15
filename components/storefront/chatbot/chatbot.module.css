@@ -842,6 +842,16 @@
    MOBILE RESPONSIVENESS
    -------------------------------------------------------------------------- */
 @media (max-width: 640px) {
+  .floatingLauncher {
+    width: 52px;
+    height: 52px;
+    padding: 0;
+  }
+
+  .launcherLabel {
+    display: none;
+  }
+
   .floatingLauncherWrapper {
     bottom: 16px;
     right: 16px;

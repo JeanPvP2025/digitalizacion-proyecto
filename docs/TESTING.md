@@ -383,3 +383,9 @@ El workflow Windows activa `NODRIA_TEST_LOAD=true` al probar el ZIP extraído. T
 Las líneas `[LOAD]` recogen latencia media, p95/p99, peticiones por segundo, errores, CPU estimada, memoria y conexiones/bloqueos muestreados, y el tiempo de una consulta PostgreSQL con `EXPLAIN ANALYZE`. Son ráfagas cortas en una sola máquina. El muestreo puede omitir picos y la CPU incluye trabajo de observación. No acreditan capacidad sostenida, hardware mínimo ni rendimiento en una LAN física.
 
 La suite de navegador bloquea solicitudes HTTP a otros orígenes y recursos remotos del optimizador de imágenes. Comprueba el chatbot local y falla si los recorridos probados intentan acceder a recursos externos. Esta prueba no deshabilita Internet en el sistema operativo ni bloquea el tráfico saliente del servidor.
+
+# Validación de compra y experiencia móvil
+
+- `pnpm exec playwright test tests/e2e/mobile-commerce.spec.ts` comprueba navegación con teclado, compra demo hasta el detalle del cliente y desbordamientos en 320, 390 y 768 px.
+- `powershell -NoProfile -File tests/e2e/checkout-connected/run.ps1` ejecuta la suite conectada sobre un Supabase efímero. Incluye la consulta del mismo pedido por el cliente y ventas, y el aislamiento frente a otra cuenta. Requiere Docker operativo.
+- La suite demo guarda sus pedidos y resultados en un directorio exclusivo bajo la carpeta temporal del sistema. No utiliza los pedidos de `.data` del proyecto.

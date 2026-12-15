@@ -31,6 +31,7 @@ test("la ficha del producto enlaza a reseñas internas y evita enlaces comercial
 test("añadir desde una ficha actualiza el carrito y conduce al checkout de NODRIA", async ({ page }) => {
   await page.goto(`/producto/${product.slug}`);
   await page.locator(".product-detail-copy").getByRole("button", { name: /añadir al carrito/i }).click();
+  await expect(page.locator(".product-detail-copy").getByRole("button", { name: "Añadido" })).toBeVisible();
 
   await page.goto("/carrito");
   await expect(page.getByRole("heading", { name: product.name })).toBeVisible();

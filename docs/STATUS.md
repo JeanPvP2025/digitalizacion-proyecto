@@ -1,5 +1,14 @@
 # Estado del proyecto
 
+## Compra, pedidos y experiencia móvil — 2026-12-15
+
+- Implementados el detalle de pedido del cliente, enlaces desde confirmación e historial y una presentación móvil de los pedidos de CRM. La vista del cliente exige propiedad del pedido.
+- La navegación móvil incluye un menú accesible, controles táctiles y mejoras de lectura en catálogo, carrito y formularios.
+- El deployment de Vercel comprobado sirve `ba54868`. La revisión actual permanece local y aún no está publicada.
+- Vitest 390/390, Node 36/36 y Playwright demo 22/22. Se comprobaron diez rutas del deployment público a 390 px, con acceso redirigido para las áreas privadas.
+- Tras añadir el estado de guardado del carrito, los dos recorridos de compra afectados pasaron dos repeticiones cada uno.
+- La prueba conectada de cliente y ventas está preparada en `tests/e2e/checkout-connected`. Su ejecución local se bloqueó al no estar disponible el motor Linux de Docker Desktop.
+
 ## Corrección de checkout online — 2026-12-15
 
 - **Causa confirmada:** el deployment online servía una revisión que devolvía 503 antes de crear el pedido si faltaba `SUPABASE_SECRET_KEY`/`SUPABASE_SERVICE_ROLE_KEY`. Vercel Production no tiene esa credencial. La comprobación impedía el checkout aunque el usuario estuviera autenticado.

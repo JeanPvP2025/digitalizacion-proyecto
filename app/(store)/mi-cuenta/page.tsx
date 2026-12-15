@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { ArrowRight, Box, FileText, Heart, LifeBuoy, LogOut, Settings2, UserRound } from "lucide-react";
 import { getDemoOrderRecords } from "@/lib/server/demo-orders";
 import { DEMO_SESSION_COOKIE, verifyDemoSession } from "@/lib/server/demo-session";
+import { orderStatusLabel } from "@/lib/commerce/order-labels";
 import {
   getOrganizationMembershipsForUser,
   getProfileForUser,
@@ -140,7 +141,7 @@ async function AccountContent({ searchParams }: { searchParams: SearchParams }) 
             <div className="account-overview"><article className="account-stat"><span>PEDIDOS</span><strong>{orders.length}</strong></article><article className="account-stat"><span>EN CURSO</span><strong>{active}</strong></article><article className="account-stat"><span>ENTREGADOS</span><strong>{delivered}</strong></article></div>
             <section className="account-panel">
               <div className="account-panel-heading"><div><p className="eyebrow">HISTORIAL</p><h2>{view === "pedidos" ? "Todos tus pedidos." : "Tus últimos pedidos."}</h2></div><span className="mono-label">{orders.length} REGISTROS</span></div>
-              {orders.length ? orders.slice(0, view === "pedidos" ? 20 : 5).map((order) => <article className="account-order" key={order.id}><div><span>REFERENCIA</span><strong>{order.number}</strong></div><div><span>FECHA</span><strong>{date(order.createdAt)}</strong></div><div><span>TOTAL</span><strong>{money(order.total)}</strong></div><div><span>ESTADO</span><small className={`order-state state-${order.status}`}>{order.status.replaceAll("_", " ")}</small></div></article>) : <div className="account-empty"><span className="mono-label">AÚN SIN ACTIVIDAD</span><h3>Tu próximo pedido empieza por una buena elección.</h3><p>Cuando confirmes un pedido, aparecerá aquí con su referencia y estado. Los pagos de este entorno son ficticios.</p><Link className="section-link" href="/catalogo">Explorar catálogo <ArrowRight size={13} /></Link></div>}
+              {orders.length ? orders.slice(0, view === "pedidos" ? 20 : 5).map((order) => <article className="account-order" key={order.id}><div><span>REFERENCIA</span><strong>{order.number}</strong></div><div><span>FECHA</span><strong>{date(order.createdAt)}</strong></div><div><span>TOTAL</span><strong>{money(order.total)}</strong></div><div><span>ESTADO</span><small className={`order-state state-${order.status}`}>{orderStatusLabel(order.status)}</small></div><Link className="order-detail-link" href={`/mi-cuenta/pedidos/${order.id}`} aria-label={`Ver detalle del pedido ${order.number}`}>Ver detalle <ArrowRight size={14} /></Link></article>) : <div className="account-empty"><span className="mono-label">AÚN SIN ACTIVIDAD</span><h3>Tu próximo pedido empieza por una buena elección.</h3><p>Cuando confirmes un pedido, aparecerá aquí con su referencia y estado. Los pagos de este entorno son ficticios.</p><Link className="section-link" href="/catalogo">Explorar catálogo <ArrowRight size={13} /></Link></div>}
             </section>
           </>}
 

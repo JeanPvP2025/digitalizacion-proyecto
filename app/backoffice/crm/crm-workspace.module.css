@@ -76,4 +76,14 @@
   .fact strong { font-size: 15px; }
   .table { min-width: 880px; }
   .pager { align-items: flex-start; flex-direction: column; }
+  .responsiveOrderTable, .responsiveOrderTable tbody, .responsiveOrderTable tr, .responsiveOrderTable td { display: block; min-width: 0; width: 100%; }
+  .responsiveOrderTable thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0,0,0,0); }
+  .responsiveOrderTable tbody { display: grid; gap: 12px; padding: 12px; }
+  .responsiveOrderTable tr { padding: 10px 14px; border: 1px solid #dfe7dd; border-radius: 12px; background: #fff; }
+  .responsiveOrderTable td { padding: 8px 0; color: #435247; font-size: 14px; overflow-wrap: anywhere; }
+  .responsiveOrderTable td:first-child { border-top: 0; }
+  .responsiveOrderTable td::before { display: block; margin-bottom: 4px; color: #526457; font: 600 11px var(--font-mono); content: attr(data-label); }
+  .responsiveOrderTable td a, .responsiveOrderTable td > strong { font-size: 15px; }
+  .responsiveOrderTable td small { color: #526457; font-size: 12px; }
+  .filters input, .filters select, .filters button { min-height: 44px; height: auto; font-size: 16px; }
 }

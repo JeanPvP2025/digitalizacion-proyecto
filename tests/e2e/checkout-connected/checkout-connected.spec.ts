@@ -26,12 +26,12 @@ function requestFor(fixtures: CheckoutConnectedFixtures, key: CheckoutFixtureKey
   };
 }
 
-async function signIn(page: Page, user: CheckoutConnectedUser) {
+async function signIn(page: Page, user: CheckoutConnectedUser, destination = /\/mi-cuenta(?:\?|$)/) {
   await page.goto("/acceso");
   await page.getByLabel("Correo electrónico").fill(user.email);
   await page.getByLabel("Contraseña").fill(user.password);
   await page.locator("form").getByRole("button", { name: "Iniciar sesión" }).click();
-  await expect(page).toHaveURL(/\/mi-cuenta(?:\?|$)/, { timeout: 15_000 });
+  await expect(page).toHaveURL(destination, { timeout: 15_000 });
 }
 
 async function browserCheckout(page: Page, body: CheckoutRequest) {
@@ -59,6 +59,55 @@ async function addLegacyCart(page: Page, fixtures: CheckoutConnectedFixtures, ke
     }]));
   }, { productId: catalog.productId, unitPrice: fixtures.unitPrice, sku: catalog.sku });
 }
+
+test("pedido confirmado visible para su cliente y ventas, aislado de otras cuentas", async ({ page, browser, baseURL }) => {
+  const fixtures = await loadFixtures();
+  const customer = fixtures.users.approved;
+  await addLegacyCart(page, fixtures, "approved");
+  await signIn(page, customer);
+  await expect(page.locator(".cart-count")).toHaveText("1", { timeout: 15_000 });
+  await page.goto("/checkout");
+  await page.getByLabel("Nombre y apellidos").fill(customer.name);
+  await page.getByLabel("Correo electrónico").fill(customer.email);
+  await page.getByLabel("Dirección de entrega y facturación").fill("Calle Ficticia 10");
+  await page.getByLabel("Código postal").fill("28013");
+  await page.getByLabel("Municipio").fill("Madrid");
+  await page.getByLabel("Provincia").fill("Madrid");
+  const responsePromise = page.waitForResponse((response) => response.url().endsWith("/api/checkout") && response.request().method() === "POST");
+  await page.getByRole("button", { name: "Confirmar pedido" }).click();
+  const response = await responsePromise;
+  expect(response.status()).toBe(201);
+  const order = await response.json() as { orderId: string; orderNumber: string };
+  await page.getByRole("link", { name: "Ver detalle del pedido" }).click();
+  await expect(page.getByRole("heading", { name: order.orderNumber })).toBeVisible();
+  await expect(page.getByText(fixtures.catalog.approved.sku, { exact: false })).toBeVisible();
+  await expect(page.getByText("Pago de demostración confirmado")).toBeVisible();
+  await page.getByRole("link", { name: "Mis pedidos" }).click();
+  await expect(page.getByRole("link", { name: `Ver detalle del pedido ${order.orderNumber}` })).toBeVisible();
+
+  const staff = await browser.newContext({ baseURL });
+  const outsider = await browser.newContext({ baseURL });
+  try {
+    const adminPage = await staff.newPage();
+    await signIn(adminPage, fixtures.users.staff, /\/backoffice\/crm(?:\?|$)/);
+    await adminPage.goto(`/backoffice/crm/pedidos?q=${encodeURIComponent(order.orderNumber)}`);
+    await adminPage.getByRole("link", { name: order.orderNumber }).click();
+    await expect(adminPage.getByRole("heading", { name: order.orderNumber })).toBeVisible();
+    await expect(adminPage.getByText(customer.email, { exact: false }).first()).toBeVisible();
+    await expect(adminPage.getByText(fixtures.catalog.approved.sku, { exact: false })).toBeVisible();
+
+    const otherPage = await outsider.newPage();
+    await signIn(otherPage, fixtures.users.declined);
+    await otherPage.goto(`/mi-cuenta/pedidos/${order.orderId}`);
+    await expect(otherPage.getByText(order.orderNumber, { exact: true })).toHaveCount(0);
+    await expect(otherPage.getByText(fixtures.catalog.approved.sku, { exact: false })).toHaveCount(0);
+    await otherPage.goto(`/backoffice/crm/pedidos/${order.orderId}`);
+    await expect(otherPage.getByText(customer.email, { exact: false })).toHaveCount(0);
+  } finally {
+    await staff.close();
+    await outsider.close();
+  }
+});
 
 test("aprueba una compra variantId y mantiene pedido, pago, reserva, stock y timeline idempotentes", async ({ page }) => {
   const fixtures = await loadFixtures();
