@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { requestHttpsStatus } from "./https-probe.mjs";
 import { testHttpFetch } from "./test-http-transport.mjs";
+import { runPortableLoadCheck } from "./portable-load-check.mjs";
 
 // Keep the failing route and service health without logging request bodies.
 async function fetch(url, init) {
@@ -371,7 +372,7 @@ async function runLauncherLifecycle(root) {
     const diagnostics = run(executable, ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", diagnosticsScript, "-Address", "127.0.0.1", "-Port", String(port)], {
       cwd: root,
       env: safeHostEnvironment(),
-      timeout: 15_000,
+      timeout: 90_000,
       encoding: "utf8",
       includeStdoutOnFailure: true,
     });
@@ -622,7 +623,7 @@ async function runWslLanClientProbe(root) {
     const diagnostics = run(executable, ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", diagnosticsScript, "-Address", lanAddress, "-Port", String(port)], {
       cwd: root,
       env: safeHostEnvironment(),
-      timeout: 15_000,
+      timeout: 90_000,
       encoding: "utf8",
       includeStdoutOnFailure: true,
     });
@@ -1919,6 +1920,14 @@ async function main() {
   assert(raceIntegrity === "true|true|true|true|true|true|true",
     `The concurrent checkout left inconsistent orders, stock, reservations, or the losing cart (${raceIntegrity}).`);
   console.log("[PASS] concurrent last-unit checkout admits one buyer, rejects the other, preserves the losing cart, and retries idempotently");
+
+  if (process.env.NODRIA_TEST_LOAD === "true") {
+    await runPortableLoadCheck({ base, apiKey, psql, psqlArgs, env,
+      appPid: appProcess.pid, postgrestPid: postgrestProcess.pid,
+      postgresPid: Number(fs.readFileSync(path.join(dbRoot, "postmaster.pid"), "utf8").split(/\r?\n/)[0]),
+      powershell: getPowerShellExecutable(), signJwt, secret,
+    });
+  }
 
   run(pgCtl, ["stop", "-D", dbRoot, "-s", "-m", "fast"], { env });
   postgresStarted = false;

@@ -79,8 +79,13 @@ if (-not (Test-Path -LiteralPath $assessmentModule -PathType Leaf)) {
 }
 Import-Module -Name $assessmentModule -Force -ErrorAction Stop
 $firewallEntries = [System.Collections.Generic.List[object]]::new()
-$applicationFilters = @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -ErrorAction Stop |
-  Where-Object { $_.Program -and ([string]$_.Program).Equals($caddyExe, [System.StringComparison]::OrdinalIgnoreCase) })
+try {
+  $applicationFilters = @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -Program $caddyExe -ErrorAction Stop |
+    Where-Object { $_.Program -and ([string]$_.Program).Equals($caddyExe, [System.StringComparison]::OrdinalIgnoreCase) })
+} catch {
+  if ($_.FullyQualifiedErrorId -like "CmdletizationQuery_NotFound_AppPath,*") { $applicationFilters = @() }
+  else { throw }
+}
 foreach ($applicationFilter in $applicationFilters) {
   $relatedRules = @(Get-NetFirewallRule -PolicyStore ActiveStore -AssociatedNetFirewallApplicationFilter $applicationFilter -ErrorAction Stop)
   foreach ($rule in $relatedRules) {

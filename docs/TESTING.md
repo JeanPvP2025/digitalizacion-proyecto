@@ -369,3 +369,9 @@ ejecución del árbol actual. En esta revisión no se repitieron los resultados 
 - No se probó configuración Supabase remota, despliegue, secretos de producción o migración remota.
 - La suite conectada cubre pedidos en cuenta, autorización B2B, reseña elegible, ticket/mensajes y analytics. El pedido B2B real se prueba en un proyecto Supabase aislado para no dejar fixtures persistentes en el stack compartido.
 - Procurement, etapas de fulfillment, emisión B2B formal y anticipo demo, reembolso aprobado e inspección/disposición RMA están integrados. Quedan revisión manual de los roles demo, recorrido browser warehouse autenticado, evaluación visual/performance y pruebas remotas. Facturas/impuestos/pagos de proveedor e integraciones externas están fuera del alcance actual.
+
+# Carga progresiva del servidor portable
+
+El workflow Windows activa `NODRIA_TEST_LOAD=true` al probar el ZIP extraído. También puede activarse al ejecutar `pnpm portable:test -- --package <zip>` en Windows. El runner crea 50 cuentas ficticias y sesiones firmadas respaldadas por la base aislada. Mezcla clientes y gestores comerciales y ejecuta lecturas de preferencias, escrituras de búsquedas y consultas de roles en 1, 5, 10, 25 y 50 usuarios simultáneos. Comprueba la persistencia de cada escritura y el aislamiento de roles.
+
+Las líneas `[LOAD]` recogen latencia media, p95/p99, peticiones por segundo, errores, CPU estimada, memoria y conexiones/bloqueos muestreados, y el tiempo de una consulta PostgreSQL con `EXPLAIN ANALYZE`. Son ráfagas cortas en una sola máquina. El muestreo puede omitir picos y la CPU incluye trabajo de observación. No acreditan capacidad sostenida, hardware mínimo ni rendimiento en una LAN física.

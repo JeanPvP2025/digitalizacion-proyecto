@@ -48,8 +48,13 @@ function Write-FirewallRuleDiagnostics([int]$TargetPort, [System.Net.IPAddress]$
 
   try {
     Import-Module -Name (Join-Path $PSScriptRoot "Firewall-Rule-Assessment.psm1") -Force -ErrorAction Stop
-    $applicationFilters = @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -ErrorAction Stop |
-      Where-Object { $_.Program -and ([string]$_.Program).Equals($caddyExe, [System.StringComparison]::OrdinalIgnoreCase) })
+    try {
+      $applicationFilters = @(Get-NetFirewallApplicationFilter -PolicyStore ActiveStore -Program $caddyExe -ErrorAction Stop |
+        Where-Object { $_.Program -and ([string]$_.Program).Equals($caddyExe, [System.StringComparison]::OrdinalIgnoreCase) })
+    } catch {
+      if ($_.FullyQualifiedErrorId -like "CmdletizationQuery_NotFound_AppPath,*") { $applicationFilters = @() }
+      else { throw }
+    }
     $rules = [System.Collections.Generic.List[object]]::new()
     foreach ($applicationFilter in $applicationFilters) {
       foreach ($rule in @(Get-NetFirewallRule -PolicyStore ActiveStore -AssociatedNetFirewallApplicationFilter $applicationFilter -ErrorAction Stop)) {
