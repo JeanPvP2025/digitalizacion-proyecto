@@ -86,7 +86,25 @@ function Write-ServiceReadinessDiagnostics([string]$ServiceName) {
   $state = (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue).Status
   Write-Output ("[DIAG] Windows service state: {0}" -f $state)
   foreach ($name in @("app.json", "postgrest.json")) {
-    Write-Output ("[DIAG] Process descriptor {0}: {1}" -f $name, (Test-Path -LiteralPath (Join-Path $runRoot $name) -PathType Leaf))
+    $descriptorPath = Join-Path $runRoot $name
+    $present = Test-Path -LiteralPath $descriptorPath -PathType Leaf
+    $alive = $false
+    if ($present -and -not ((Get-Item -LiteralPath $descriptorPath).Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+      try {
+        $descriptor = Get-Content -LiteralPath $descriptorPath -Raw | ConvertFrom-Json
+        $alive = [bool](Get-Process -Id ([int]$descriptor.pid) -ErrorAction SilentlyContinue)
+      } catch { }
+    }
+    Write-Output ("[DIAG] Process descriptor {0}: {1}, PID alive: {2}" -f $name, $present, $alive)
+  }
+  if ($mode -eq "local") {
+    try {
+      $probe = Invoke-WebRequest -Uri "http://127.0.0.1`:$webPort/api/supabase-local/auth/v1/health" -Headers @{ apikey = "portable-anon-key" } -TimeoutSec 3 -UseBasicParsing
+      Write-Output ("[DIAG] Local health HTTP: {0}, database OK: {1}" -f $probe.StatusCode, ($probe.Content -match '"database"\s*:\s*"ok"'))
+    } catch {
+      $status = if ($_.Exception.Response) { [int]$_.Exception.Response.StatusCode } else { "no response" }
+      Write-Output ("[DIAG] Local health HTTP: {0}, exception: {1}" -f $status, $_.Exception.GetType().Name)
+    }
   }
   Write-Output ("[DIAG] PostgreSQL PID file present: {0}" -f (Test-Path -LiteralPath (Join-Path $dataRoot "db\postmaster.pid") -PathType Leaf))
   # Report categories only. Service logs may contain credentials or connection strings.
@@ -97,6 +115,8 @@ function Write-ServiceReadinessDiagnostics([string]$ServiceName) {
     process = 'process.*(exited|failed)|service exited|start-process.*(error|failed)'
     configuration = 'invalid|configuration.*(error|failed)|cannot be loaded|parse error'
     port = 'address already in use|could not bind|port.*(conflict|in use)'
+    runtime = 'EACCES|EPERM|MODULE_NOT_FOUND|ERR_MODULE_NOT_FOUND|uncaught|unhandled|error:|failed to'
+    ready = 'ready in|listening on|started server|supervisor is running'
   }
   $logs = @("service-startup-diagnostics.log", "postgresql.log", "postgrest-error.log", "nodria-error.log", "nodria.log",
     "windows-service\NODRIA-Service.err.log", "windows-service\NODRIA-Service.out.log", "windows-service\NODRIA-Service.wrapper.log")
