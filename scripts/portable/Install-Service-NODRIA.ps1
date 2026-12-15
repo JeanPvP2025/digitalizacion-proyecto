@@ -53,7 +53,7 @@ function Write-AtomicJson([string]$Path, [object]$Value, [string[]]$AllowedSids)
     $grants = @($AllowedSids | Select-Object -Unique | ForEach-Object { "*${_}:(F)" }) + "*${systemSid}:(F)"
     & icacls.exe $temporaryPath /inheritance:r /grant:r @grants | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Could not protect the NODRIA service configuration file." }
-    if (Test-Path -LiteralPath $Path) { [System.IO.File]::Replace($temporaryPath, $Path, $null) }
+    if (Test-Path -LiteralPath $Path) { [System.IO.File]::Replace($temporaryPath, $Path, [NullString]::Value) }
     else { [System.IO.File]::Move($temporaryPath, $Path) }
   } finally {
     if (Test-Path -LiteralPath $temporaryPath) { Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue }

@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import crypto from "node:crypto";
 import os from "node:os";
 import { promisify } from "node:util";
 import { testHttpFetch } from "./test-http-transport.mjs";

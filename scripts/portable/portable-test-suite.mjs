@@ -287,6 +287,7 @@ async function fetchWithStage(stage, url, init) {
 }
 
 async function probeLocalHealth(origin) {
+  if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) return "not a loopback service";
   return new Promise((resolve) => {
     const request = http.get(new URL("/api/supabase-local/auth/v1/health", origin), {
       headers: { apikey: "portable-anon-key" },
@@ -1408,6 +1409,22 @@ async function main() {
 
   const { chromium } = requireFromProject("@playwright/test");
   const browser = await chromium.launch({ headless: true });
+  const externalRequests = [];
+  async function newOfflinePage() {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    await context.route("**/*", async (route) => {
+      const url = new URL(route.request().url());
+      const imageSource = url.pathname === "/_next/image" ? url.searchParams.get("url") : null;
+      if ((["http:", "https:"].includes(url.protocol) && url.origin !== base)
+        || (imageSource && /^https?:\/\//i.test(imageSource))) {
+        externalRequests.push(url.host + url.pathname);
+        await route.abort("blockedbyclient");
+      } else {
+        await route.continue();
+      }
+    });
+    return context.newPage();
+  }
   try {
     async function signIn(page, email, password) {
       const browserIssues = [];
@@ -1465,8 +1482,18 @@ async function main() {
       }, payload);
     }
 
-    const customerPage = await browser.newPage();
+    const customerPage = await newOfflinePage();
     await signIn(customerPage, "portable-customer@example.test", "Local-Test-Password-Only-43");
+    await customerPage.getByRole("button", { name: "Abrir asistente de compras y soporte técnico NODRIA" }).click();
+    await customerPage.getByLabel("Escribe tu consulta para el asistente").fill("Necesito un switch de 8 puertos");
+    const chatbotResponse = customerPage.waitForResponse((response) => new URL(response.url()).pathname === "/api/chatbot"
+      && response.request().method() === "POST");
+    await customerPage.getByRole("button", { name: "Enviar mensaje" }).click();
+    const chatbotResult = await chatbotResponse;
+    assert(chatbotResult.status() === 200 && typeof (await chatbotResult.json()).text === "string",
+      "The local chatbot did not answer with browser access to external origins blocked.");
+    await customerPage.getByRole("button", { name: "Cerrar chat" }).click();
+    console.log("[PASS] local chatbot responds with external browser requests blocked");
     const initialBrowserCart = await readBrowserCart(customerPage);
     assert(initialBrowserCart.status === 200 && initialBrowserCart.body.mode === "shared" &&
       initialBrowserCart.body.owner === customerSession.user.id && initialBrowserCart.body.lines.length === 0,
@@ -1485,7 +1512,7 @@ async function main() {
       addedBrowserCart.body.lines[0].name, { timeout: 8_000 });
     console.log("[PASS] the shared cart refreshes a newly added line in its browser session");
 
-    const secondDevicePage = await browser.newPage();
+    const secondDevicePage = await newOfflinePage();
     await signIn(secondDevicePage, "portable-customer@example.test", "Local-Test-Password-Only-43");
     const secondDeviceCart = await readBrowserCart(secondDevicePage);
     assert(secondDeviceCart.status === 200 && secondDeviceCart.body.lines.length === 1 &&
@@ -1565,7 +1592,7 @@ async function main() {
     "The second authenticated browser could not download the same centrally stored file bytes.");
     console.log("[PASS] account file upload and download are shared across authenticated browser contexts");
 
-    const adminPage = await browser.newPage();
+    const adminPage = await newOfflinePage();
     await signIn(adminPage, "portable-admin@example.test", "Local-Test-Password-Only-42");
     const adminBrowserCart = await readBrowserCart(adminPage);
     assert(adminBrowserCart.status === 200 && adminBrowserCart.body.mode === "shared" &&
@@ -1614,6 +1641,8 @@ async function main() {
     await customerPage.waitForFunction(() => document.body.innerText.includes("Empieza por algo que te inspire."),
       null, { timeout: 8_000 });
     console.log("[PASS] the shared cart removal is visible in the first browser");
+    assert(externalRequests.length === 0, `Portable browser requested external resources: ${externalRequests.slice(0, 5).join(", ")}.`);
+    console.log("[PASS] tested browser flows made no external HTTP requests");
     await browser.close();
   } catch (error) {
     await browser.close().catch(() => undefined);

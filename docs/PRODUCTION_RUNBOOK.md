@@ -76,7 +76,7 @@ En Production, comprueba que existen y que el último redeploy se hizo después 
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | URL API del proyecto Supabase | Pública por diseño |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key activa del mismo proyecto | Pública por diseño; necesita el prefijo `NEXT_PUBLIC_` |
-| `SUPABASE_SECRET_KEY` | Solo si el flujo server-side la necesita para el pago demo | Privada, sin `NEXT_PUBLIC_` |
+| `SUPABASE_SECRET_KEY` | Requerida para checkout conectado y almacenamiento de archivos; se admite `SUPABASE_SERVICE_ROLE_KEY` como alternativa | Privada, sin `NEXT_PUBLIC_` |
 | `NEXT_PUBLIC_SITE_URL` | `https://nodria-academico.vercel.app` | Pública |
 | `DEMO_MODE` | `false` en Production | No habilitar persistencia de archivos en Vercel |
 

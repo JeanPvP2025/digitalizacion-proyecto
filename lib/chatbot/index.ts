@@ -24,7 +24,7 @@ export type ProcessMessageInput = {
  */
 export function processChatbotMessage(input: ProcessMessageInput): ChatbotResponsePayload {
   const { message, context, currentPath, catalogProducts } = input;
-  const products = catalogProducts && catalogProducts.length > 0 ? catalogProducts : demoProducts;
+  const products = catalogProducts ?? demoProducts;
 
   if (!message || message.trim() === "") {
     return getInitialWelcomeMessage(currentPath);

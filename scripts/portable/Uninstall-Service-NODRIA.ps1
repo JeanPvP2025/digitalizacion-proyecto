@@ -53,7 +53,7 @@ $instance.PSObject.Properties.Remove("serviceId")
 $temporaryPath = Join-Path (Split-Path -Parent $instancePath) (".nodria-uninstall-" + [guid]::NewGuid().ToString("N") + ".tmp")
 try {
   [System.IO.File]::WriteAllText($temporaryPath, ($instance | ConvertTo-Json -Depth 8), (New-Object System.Text.UTF8Encoding($false)))
-  [System.IO.File]::Replace($temporaryPath, $instancePath, $null)
+  [System.IO.File]::Replace($temporaryPath, $instancePath, [NullString]::Value)
 } finally {
   if (Test-Path -LiteralPath $temporaryPath) { Remove-Item -LiteralPath $temporaryPath -Force -ErrorAction SilentlyContinue }
 }
