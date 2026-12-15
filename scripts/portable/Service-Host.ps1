@@ -1,4 +1,5 @@
 $ErrorActionPreference = "Stop"
+try {
 $root = [System.IO.Path]::GetFullPath($PSScriptRoot)
 $instancePath = Join-Path $root "config\instance.json"
 $startScript = Join-Path $root "Start-NODRIA.ps1"
@@ -36,5 +37,14 @@ try {
 } catch {
   $failure = $_
   try { & $stopScript -ServiceStop } catch { Write-Error -ErrorAction Continue "NODRIA service cleanup could not confirm a complete stop; inspect the installation logs before retrying." }
+  throw $failure
+}
+} catch {
+  $failure = $_
+  $scriptName = if ($failure.InvocationInfo.ScriptName) { [IO.Path]::GetFileName($failure.InvocationInfo.ScriptName) } else { "unknown" }
+  if ($scriptName -notin @("Service-Host.ps1", "Start-NODRIA.ps1", "Stop-NODRIA.ps1")) { $scriptName = "unknown" }
+  $exceptionName = $failure.Exception.GetType().Name
+  if ($exceptionName -notmatch '^[A-Za-z0-9_]+$') { $exceptionName = "unknown" }
+  [Console]::Error.WriteLine("[NODRIA-DIAG] script={0} line={1} exception={2}", $scriptName, $failure.InvocationInfo.ScriptLineNumber, $exceptionName)
   throw $failure
 }
