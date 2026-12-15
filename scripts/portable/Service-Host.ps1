@@ -45,6 +45,16 @@ try {
   if ($scriptName -notin @("Service-Host.ps1", "Start-NODRIA.ps1", "Stop-NODRIA.ps1")) { $scriptName = "unknown" }
   $exceptionName = $failure.Exception.GetType().Name
   if ($exceptionName -notmatch '^[A-Za-z0-9_]+$') { $exceptionName = "unknown" }
-  [Console]::Error.WriteLine("[NODRIA-DIAG] script={0} line={1} exception={2}", $scriptName, $failure.InvocationInfo.ScriptLineNumber, $exceptionName)
+  $marker = "[NODRIA-DIAG] script={0} line={1} exception={2}" -f $scriptName, $failure.InvocationInfo.ScriptLineNumber, $exceptionName
+  [Console]::Error.WriteLine($marker)
+  # WinSW can rotate its logs on restart. Preserve only sanitized failure locations.
+  try {
+    $diagnosticPath = Join-Path $PSScriptRoot "logs\service-startup-diagnostics.log"
+    $diagnosticItem = Get-Item -LiteralPath $diagnosticPath -ErrorAction SilentlyContinue
+    if (-not $diagnosticItem -or
+        (-not ($diagnosticItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -and $diagnosticItem.Length -lt 65536)) {
+      [IO.File]::AppendAllText($diagnosticPath, $marker + [Environment]::NewLine)
+    }
+  } catch { }
   throw $failure
 }

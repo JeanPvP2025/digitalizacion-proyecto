@@ -98,7 +98,7 @@ function Write-ServiceReadinessDiagnostics([string]$ServiceName) {
     configuration = 'invalid|configuration.*(error|failed)|cannot be loaded|parse error'
     port = 'address already in use|could not bind|port.*(conflict|in use)'
   }
-  $logs = @("postgresql.log", "postgrest-error.log", "nodria-error.log", "nodria.log",
+  $logs = @("service-startup-diagnostics.log", "postgresql.log", "postgrest-error.log", "nodria-error.log", "nodria.log",
     "windows-service\NODRIA-Service.err.log", "windows-service\NODRIA-Service.out.log", "windows-service\NODRIA-Service.wrapper.log")
   foreach ($name in $logs) {
     $path = Join-Path $logRoot $name

@@ -222,9 +222,10 @@ if (Test-Path -LiteralPath (Join-Path $dbRoot "postmaster.pid") -PathType Leaf) 
   if (-not $pidProcess) { throw "PostgreSQL PID file is stale. Inspect the database before restarting; no file was removed." }
   $actualPostgresPath = [System.IO.Path]::GetFullPath([string]$pidProcess.ExecutablePath)
   $expectedPostgresPath = [System.IO.Path]::GetFullPath($postgresExe)
-  $commandLine = [string]$pidProcess.CommandLine
+  # PostgreSQL may normalize Windows paths to forward slashes in its command line.
+  $commandLine = ([string]$pidProcess.CommandLine).Replace('/', '\')
   $executableMatches = $actualPostgresPath.Equals($expectedPostgresPath, [System.StringComparison]::OrdinalIgnoreCase)
-  $argumentsMatch = $commandLine.Contains($expectedDataPath)
+  $argumentsMatch = $commandLine.IndexOf($expectedDataPath, [System.StringComparison]::OrdinalIgnoreCase) -ge 0
   if (-not $executableMatches -or -not $argumentsMatch) {
     throw "The PID in PostgreSQL's file belongs to another process. It was left running."
   }
