@@ -3,7 +3,8 @@
 ## Compra como invitado y acceso desde checkout — 2026-12-15
 
 - Implementados acceso, registro y compra como invitado desde el checkout. Las cuentas conservan el pedido en su historial. Los invitados reciben una referencia y su pedido es visible para ventas en CRM.
-- La migración `20261215130000_guest_checkout.sql` requiere aplicarse a cada base conectada. No se ha aplicado a producción ni se ha desplegado esta revisión.
+- La migración `20261215164120_guest_checkout.sql` se aplicó al proyecto conectado y su versión coincide con el historial remoto. Vercel publicó `fbb9aff` en producción, deployment `dpl_GDcbFBwzByScxeudQ4KWohvADqAN`.
+- En el sitio público se verificaron las opciones de invitado, acceso y registro desde un navegador móvil. La comprobación no creó pedidos ni cuentas reales.
 - Verificados 392 casos Vitest, 36 Node, TypeScript, ESLint de archivos afectados y la migración con PostgreSQL aislado. La prueba SQL cubre repetición, rechazo de cambios y visibilidad del CRM. Falta validar el flujo completo contra Supabase Auth en un entorno conectado.
 
 ## Compra, pedidos y experiencia móvil — 2026-12-15
