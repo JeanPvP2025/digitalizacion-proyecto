@@ -267,7 +267,6 @@ foreach ($migration in $migrationFiles) {
   Invoke-Checked $psql ($nodriaConnection + @("-1", "-f", $migration.FullName, "-c", $recordMigration)) ("Database migration failed: " + $migration.Name)
 }
 
-$apiRoleScript = Join-Path $configRoot ("api-role-" + [guid]::NewGuid().ToString("N") + ".sql")
 $apiRoleSql = @"
 DO `$role_setup`$
 BEGIN
@@ -280,15 +279,10 @@ END
 `$role_setup`$;
 GRANT anon, authenticated, service_role TO nodria_api;
 "@
-$roleStream = [System.IO.File]::Open($apiRoleScript, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
-$roleStream.Dispose()
-try {
-  Protect-SecretFile $apiRoleScript
-  [System.IO.File]::WriteAllText($apiRoleScript, $apiRoleSql, (New-Object System.Text.UTF8Encoding($false)))
-  Invoke-Checked $psql ($nodriaConnection + @("-f", $apiRoleScript)) "Could not configure the restricted PostgREST database role."
-} finally {
-  if (Test-Path -LiteralPath $apiRoleScript -PathType Leaf) { Remove-Item -LiteralPath $apiRoleScript -Force }
-}
+# Keep the password out of temporary files and process arguments. The generated
+# SQL contains only ASCII, including the hexadecimal installation password.
+$apiRoleSql | & $psql @nodriaConnection "-f" "-"
+if ($LASTEXITCODE -ne 0) { throw "Could not configure the restricted PostgREST database role." }
 
 if ($instance.adminSetupCode) {
   $bytes = [System.Text.Encoding]::UTF8.GetBytes([string]$instance.adminSetupCode)
