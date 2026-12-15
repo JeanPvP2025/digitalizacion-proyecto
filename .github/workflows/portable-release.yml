@@ -60,6 +60,7 @@ jobs:
       - name: Run code quality gates
         run: |
           pnpm audit --registry=https://registry.npmjs.org
+          pnpm exec next typegen
           pnpm exec tsc --noEmit
           pnpm lint
           pnpm test

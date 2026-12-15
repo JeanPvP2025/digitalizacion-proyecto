@@ -75,16 +75,48 @@ function copySourcesWithoutSecrets() {
   });
 }
 
+function portableInstallEnvironment() {
+  return Object.fromEntries(
+    [
+      'PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH',
+      'COMSPEC', 'PATHEXT', 'PNPM_HOME', 'COREPACK_HOME', 'HOME', 'XDG_DATA_HOME',
+      'XDG_CACHE_HOME', 'LOCALAPPDATA', 'APPDATA',
+    ]
+      .filter((name) => process.env[name])
+      .map((name) => [name, process.env[name]]),
+  );
+}
+
+function resolvePnpmStoreDirectory(environment) {
+  const isWindows = process.platform === 'win32';
+  const executable = isWindows ? (environment.COMSPEC ?? 'cmd.exe') : 'pnpm';
+  const args = isWindows
+    ? ['/d', '/s', '/c', 'pnpm store path --silent']
+    : ['store', 'path', '--silent'];
+  const storeDirectory = execFileSync(executable, args, {
+    cwd: rootDir,
+    env: environment,
+    encoding: 'utf8',
+    windowsHide: true,
+  }).trim();
+  if (!path.isAbsolute(storeDirectory)) {
+    throw new Error('pnpm returned a non-absolute store path; cannot safely reuse it for the isolated build.');
+  }
+  if (!fs.statSync(storeDirectory).isDirectory()) {
+    throw new Error('pnpm returned a store path that is not an accessible directory.');
+  }
+  return storeDirectory;
+}
+
 function installIsolatedDependencies() {
   const args = process.platform === 'win32'
     ? ['/d', '/s', '/c', 'pnpm install --frozen-lockfile --offline']
     : ['install', '--frozen-lockfile', '--offline'];
   const executable = process.platform === 'win32' ? (process.env.ComSpec ?? 'cmd.exe') : 'pnpm';
-  const installEnvironment = Object.fromEntries(
-    ['PATH', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'COMSPEC', 'PATHEXT', 'PNPM_HOME', 'COREPACK_HOME']
-      .filter((name) => process.env[name]).map((name) => [name, process.env[name]]),
-  );
+  const installEnvironment = portableInstallEnvironment();
   try {
+    installEnvironment.npm_config_store_dir = resolvePnpmStoreDirectory(installEnvironment);
+    console.log('Reusing the repository pnpm store for the isolated offline build.');
     execFileSync(executable, args, { cwd: workspaceRoot, env: installEnvironment, stdio: 'inherit', windowsHide: true });
   } catch (error) {
     throw new Error(`Could not install the lockfile dependencies into the isolated build workspace. Ensure the lockfile packages are present in the local pnpm store. ${error instanceof Error ? error.message : ''}`);
