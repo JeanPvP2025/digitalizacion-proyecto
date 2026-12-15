@@ -17,7 +17,8 @@ if ($mode -notin @("lan", "local") -or -not [int]::TryParse([string]$instance.we
 }
 if ($instance.adminSetupCode) { throw "Register the first NODRIA administrator before starting the Windows service." }
 
-$arguments = @("-Mode", $mode, "-Port", [string]$port, "-ServiceMode")
+# Hashtable splatting binds named parameters for a PowerShell script.
+$arguments = @{ Mode = $mode; Port = $port; ServiceMode = $true }
 if ($mode -eq "lan") {
   $address = [string]$instance.interfaceAddress
   $parsedAddress = $null
@@ -26,7 +27,7 @@ if ($mode -eq "lan") {
       [System.Net.IPAddress]::IsLoopback($parsedAddress)) {
     throw "The saved NODRIA LAN interface address is invalid."
   }
-  $arguments += @("-InterfaceAddress", $address)
+  $arguments.InterfaceAddress = $address
 }
 
 try {

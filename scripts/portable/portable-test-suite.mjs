@@ -769,6 +769,12 @@ async function main() {
   assert(String(firewallAssessmentTests).includes("PASS firewall rule assessment fixtures"),
     "The PowerShell firewall rule assessment fixtures did not complete successfully.");
   console.log("[PASS] firewall diagnostics distinguish TCP port matches from UDP, disabled, and unrelated rules");
+  const serviceHostTests = run(getPowerShellExecutable(), [
+    "-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass",
+    "-File", path.join(portableScriptDirectory, "tests", "service-host.tests.ps1"),
+  ], { cwd: portableScriptDirectory, env: safeHostEnvironment(), encoding: "utf8", includeStdoutOnFailure: true });
+  assert(String(serviceHostTests).includes("PASS service host named parameters"), "The service host parameter fixtures failed.");
+  console.log("[PASS] Windows service host binds local and LAN arguments correctly");
 
   if (packageIsZip) {
     assert(fs.existsSync(packageInput) && fs.statSync(packageInput).isFile(), "Portable ZIP artifact is missing.");
