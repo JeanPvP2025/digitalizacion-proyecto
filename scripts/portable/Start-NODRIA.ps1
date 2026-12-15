@@ -340,6 +340,7 @@ $env:PGRST_JWT_SECRET = [string]$instance.jwtSecret
 $env:NODRIA_PORTABLE_RUNTIME = "true"
 $env:NODRIA_NETWORK_MODE = $Mode
 $env:NODE_ENV = "production"
+$env:NEXT_TELEMETRY_DISABLED = "1"
 $env:NEXT_PUBLIC_PORTABLE_EDITION = "true"
 $env:NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY = "portable-anon-key"
 $env:HOSTNAME = "127.0.0.1"
