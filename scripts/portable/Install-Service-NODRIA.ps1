@@ -82,6 +82,36 @@ function Test-PortAvailable([string]$Address, [int]$Port) {
   try { $listener.Start(); return $true } catch { return $false } finally { $listener.Stop() }
 }
 
+function Write-ServiceReadinessDiagnostics([string]$ServiceName) {
+  $state = (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue).Status
+  Write-Output ("[DIAG] Windows service state: {0}" -f $state)
+  foreach ($name in @("app.json", "postgrest.json")) {
+    Write-Output ("[DIAG] Process descriptor {0}: {1}" -f $name, (Test-Path -LiteralPath (Join-Path $runRoot $name) -PathType Leaf))
+  }
+  Write-Output ("[DIAG] PostgreSQL PID file present: {0}" -f (Test-Path -LiteralPath (Join-Path $dataRoot "db\postmaster.pid") -PathType Leaf))
+  # Report categories only. Service logs may contain credentials or connection strings.
+  $patterns = [ordered]@{
+    permission = 'access (is )?denied|permission denied|unauthorizedaccess|acceso denegado'
+    missingPath = 'cannot find (the )?(path|file)|not found|no se encuentra'
+    database = 'postgres.*(failed|error|fatal)|database.*(failed|error)|pg_ctl:.*(could not|failed)|password authentication failed'
+    process = 'process.*(exited|failed)|service exited|start-process.*(error|failed)'
+    configuration = 'invalid|configuration.*(error|failed)|cannot be loaded|parse error'
+    port = 'address already in use|could not bind|port.*(conflict|in use)'
+  }
+  $logs = @("postgresql.log", "postgrest-error.log", "nodria-error.log", "nodria.log",
+    "windows-service\NODRIA-Service.err.log", "windows-service\NODRIA-Service.out.log", "windows-service\NODRIA-Service.wrapper.log")
+  foreach ($name in $logs) {
+    $path = Join-Path $logRoot $name
+    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+    if ((Get-Item -LiteralPath $path).Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
+    try {
+      $tail = (Get-Content -LiteralPath $path -Tail 150 -ErrorAction Stop) -join "`n"
+      $matches = @($patterns.Keys | Where-Object { $tail -match $patterns[$_] })
+      Write-Output ("[DIAG] {0}: categories={1}" -f $name, ($matches -join ','))
+    } catch { Write-Output ("[DIAG] {0}: unreadable" -f $name) }
+  }
+}
+
 foreach ($required in @($root, $instancePath, $configRoot, $dataRoot, $runRoot, $logRoot, $serviceExe, $win32PowerShell, $serviceHost, $startScript, $serviceStop)) {
   Assert-SafePath $required
 }
@@ -238,7 +268,10 @@ try {
       } catch {}
       Start-Sleep -Seconds 1
     }
-    if (-not $ready) { throw "The installed Windows service did not pass its application and database readiness check." }
+    if (-not $ready) {
+      Write-ServiceReadinessDiagnostics $serviceId
+      throw "The installed Windows service did not pass its application and database readiness check. Review the NODRIA service logs locally."
+    }
     Write-Output ("[PASS] NODRIA Windows service is running and health-checked at {0}://{1}:{2}." -f $(if ($mode -eq "lan") { "https" } else { "http" }), $bindAddress, $webPort)
   } else {
     Write-Output "[PASS] NODRIA Windows service was installed. Start it with the NODRIA service launcher or Windows Services."
