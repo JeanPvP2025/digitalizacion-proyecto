@@ -9,6 +9,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { requestHttpsStatus } from "./https-probe.mjs";
 
+const nativeFetch = globalThis.fetch;
+
+// Test requests use fresh connections after lengthy Windows diagnostics.
+// Preserve the failing route and service health without logging request bodies.
+async function fetch(url, init) {
+  const target = new URL(url instanceof Request ? url.url : url);
+  return fetchWithStage(`local request ${target.pathname}`, url, init);
+}
+
 const packageArg = process.argv.indexOf("--package");
 const packageInput = path.resolve(packageArg >= 0 ? process.argv[packageArg + 1] : process.env.NODRIA_TEST_PACKAGE || "ENTREGABLE_NODRIA/NODRIA-Portable");
 const lanAddressArg = process.argv.indexOf("--lan-address");
@@ -266,17 +275,17 @@ async function waitForLauncherHealth(launcher, url, apiKey, timeoutMs = 90_000, 
 
 async function fetchWithStage(stage, url, init) {
   try {
-    const headers = new Headers(init?.headers);
+    const headers = new Headers(init?.headers ?? (url instanceof Request ? url.headers : undefined));
     // The launcher diagnostics can take longer than the server's keep-alive
     // timeout. Avoid reusing a stale idle socket for the next business request.
     headers.set("connection", "close");
-    return await fetch(url, { ...init, headers });
+    return await nativeFetch(url, { ...init, headers });
   } catch (error) {
     const causeCode = typeof error === "object" && error !== null && "cause" in error
       && typeof error.cause === "object" && error.cause !== null && "code" in error.cause
       ? String(error.cause.code)
       : "unknown";
-    const target = new URL(url);
+    const target = new URL(url instanceof Request ? url.url : url);
     const health = await probeLocalHealth(target.origin);
     throw new Error(`${stage} could not reach its local service (${error instanceof Error ? error.message : "fetch failed"}; ${causeCode}; target=${target.hostname}:${target.port}; health-after-failure=${health}).`, { cause: error });
   }

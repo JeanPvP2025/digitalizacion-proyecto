@@ -1,5 +1,7 @@
 # Testing y gates
 
+La revisión `9cd44ba` pasó calidad y llegó a la suite exacta en Windows. Tras la comprobación de recuperación, una petición falló sin identificar el endpoint. El runner ahora abre una conexión nueva y registra la ruta y la salud del servicio si falla, sin registrar cuerpos. La suite local sobre el ZIP v78 terminó con código 0. La causa del fallo remoto sigue pendiente de confirmar en CI.
+
 ## Revisión de diciembre de 2026
 
 En `8a94965` pasaron calidad y seguridad del runner Windows. El ZIP se construyó y su suite llegó a las comprobaciones de navegador, donde faltaba Chromium. Se añadió la instalación explícita al workflow. La preview respondió 200 en inicio, catálogo, configurador, acceso y cuenta a 390, 768 y 1440 píxeles sin desbordamiento ni errores de página. Ocho imágenes del configurador procedían de un dominio externo y coincidían con fotos incluidas. Se añadió resolución local por URL exacta y pruebas para las 64 fotos. El resultado de la nueva revisión se verificará en CI.
