@@ -1,5 +1,11 @@
 # Estado del proyecto
 
+## Candidato Windows verificado — 15 de diciembre de 2026
+
+La revisión `a198c0f` superó los [gates de calidad](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540760771) y la [suite Windows del ZIP exacto](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540761543). Se verificaron instalación, arranque y parada como LocalService, restauración, persistencia y flujos autenticados locales. El ZIP de esa ejecución mide 195.432.187 bytes y su SHA-256 es `656f463a658f5cb5be7218eb2a8b982231d0a663c5189f4106132966f09c7307`.
+
+El servicio requiere una carpeta local de ámbito de máquina, como `C:\ProgramData\NODRIA`. La preview de Vercel está lista y la búsqueda pública respondió desde Supabase. Producción conserva la versión anterior. Faltan la reconciliación y prueba de migraciones remotas con backup restaurable, la credencial privada de servidor y los flujos conectados autenticados. La LAN física y el aislamiento de Internet a nivel del sistema siguen pendientes. No se declara preparado para producción.
+
 ## Candidato de diciembre de 2026
 
 La calidad y la seguridad del runner Windows pasaron en `8a94965`. La compilación y el empaquetado Windows llegaron a la suite exacta, que falló porque Chromium no estaba instalado. El workflow instala ahora Chromium antes de esa suite. La preview de Vercel respondió 200 en cinco rutas a 390, 768 y 1440 píxeles, sin desbordamiento ni errores de página. Se detectaron ocho fotos externas del configurador que ya tenían copia local. Catálogo, configurador y carrito resuelven esas fotos a sus archivos incluidos. La base conectada aún carece de las tablas nuevas y no se ha modificado. La nueva revisión requiere CI y preview propios.

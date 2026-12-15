@@ -1,5 +1,11 @@
 # NODRIA — ejecución y readiness
 
+## Corte del 15 de diciembre de 2026
+
+El [candidato `a198c0f`](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540761543) superó la suite del ZIP exacto en Windows Server 2022. El [gate de calidad](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540760771) y la [preview Vercel](https://vercel.com/prueba-46fd/nodria-academico/BjKN97kLafGkYjYxNExBNoKnDiYC) pasaron. El instalador exige una ubicación de máquina para LocalService después de observar `EPERM` en `lstat` bajo perfiles privados.
+
+La promoción sigue bloqueada. El esquema Supabase conectado carece de las nuevas tablas y RPC, no dispone de un historial fiable de migraciones y requiere una copia restaurable y ensayo de reconciliación. Falta configurar la credencial privada de servidor en Vercel. El acceso físico LAN, Windows limpio independiente y el aislamiento completo de Internet no se han acreditado. El [runbook](PRODUCTION_RUNBOOK.md) describe la secuencia segura. No se modificó producción.
+
 **Corte:** 14 de diciembre de 2026. **Estado:** gates locales ampliados; cliente WSL2 bloqueado por política de firewall en el entorno de prueba; **no declarar listo para producción**.
 
 ## v78 exacto: bloqueo LAN del entorno de prueba — 2026-12-14

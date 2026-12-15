@@ -1,5 +1,11 @@
 # Matriz de equivalencia funcional NODRIA
 
+## Evidencia vigente de ejecución — 15 de diciembre de 2026
+
+El [ZIP de `a198c0f`](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540761543) pasó la suite Windows exacta, incluido servicio LocalService desde ProgramData, Auth/RLS/RBAC, almacenamiento y estado de cuenta, checkout concurrente, persistencia y restauración. Los flujos de navegador probados no hicieron peticiones HTTP externas. La carga autenticada hasta 50 sesiones pasó en ráfagas. La preview [Vercel](https://nodria-academico-gfotksxda-prueba-46fd.vercel.app) respondió 200 en rutas públicas y de cuenta, y la búsqueda consultó Supabase.
+
+Las filas siguientes conservan la evidencia histórica por funcionalidad. La prueba Windows no acredita todas las operaciones de cada dominio en un dispositivo LAN físico. La equivalencia online autenticada sigue parcialmente bloqueada por el esquema remoto y la credencial privada. Ver [readiness](RELEASE_READINESS.md) y [runbook](PRODUCTION_RUNBOOK.md).
+
 ## Evidencia complementaria del 15 de diciembre
 
 La prueba Windows del [candidato 26a863d](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49523516210) verificó el navegador sin solicitudes HTTP externas, el chatbot local y cargas autenticadas de 1, 5, 10, 25 y 50 sesiones. A 50 sesiones, la ráfaga observó p95 de 197,1 ms, p99 de 212,5 ms y cero errores. El trabajo completo falló al iniciar el servicio Windows. La corrección de parámetros del supervisor pasó una prueba aislada en Windows PowerShell y requiere el resultado del nuevo CI.

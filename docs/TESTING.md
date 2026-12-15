@@ -1,5 +1,11 @@
 # Testing y gates
 
+## Windows y calidad — 15 de diciembre de 2026
+
+En `a198c0f`, [calidad](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540760771) aprobó instalación congelada, auditoría de dependencias, tipos, ESLint, 53 archivos y 394 casos Vitest, pruebas Node, 19 E2E y build. El [ZIP exacto](https://github.com/JeanPvP2025/digitalizacion-proyecto/actions/runs/49540761543) aprobó en Windows Server 2022 la instalación y retirada del servicio LocalService, persistencia y backup/restauración, además de los flujos de navegador sin HTTP externo.
+
+La carga de ráfaga con 1, 5, 10, 25 y 50 sesiones autenticadas no tuvo errores. A 50 sesiones y 300 peticiones, p95 fue 253,1 ms, p99 274,7 ms, 359,2 peticiones/s, 594 MiB muestreados, 11 conexiones máximas y cero bloqueos en espera. El runner tenía 4 CPU lógicas y 16 GiB de RAM. Esta medición breve no establece capacidad sostenida. Quedan pendientes LAN física, Windows limpio independiente y aislamiento de red del sistema.
+
 La revisión `9cd44ba` pasó calidad y llegó a la suite exacta en Windows. Tras la comprobación de recuperación, una petición falló sin identificar el endpoint. El runner ahora abre una conexión nueva y registra la ruta y la salud del servicio si falla, sin registrar cuerpos. La suite local sobre el ZIP v78 terminó con código 0. La causa del fallo remoto sigue pendiente de confirmar en CI.
 
 ## Revisión de diciembre de 2026
